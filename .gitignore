@@ -1,0 +1,19 @@
+# dependencies and build output
+node_modules/
+dist/
+release/
+
+# local captures, demo material and scratch work
+shots/
+shots-packaged/
+store/
+test-audio/
+demo-audio/
+design/
+
+# editor and OS noise
+.vscode/
+.idea/
+*.log
+Thumbs.db
+.DS_Store

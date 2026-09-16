@@ -1,0 +1,106 @@
+{
+  "name": "onyx-player",
+  "version": "1.0.0",
+  "description": "A local music player and visualizer for Windows.",
+  "private": true,
+  "main": "dist/main/main.js",
+  "author": "slashneck",
+  "license": "GPL-3.0-or-later",
+  "homepage": "https://github.com/slashneck/Onyx",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/slashneck/Onyx.git"
+  },
+  "bugs": {
+    "url": "https://github.com/slashneck/Onyx/issues"
+  },
+  "scripts": {
+    "dev": "node scripts/dev.js",
+    "build:renderer": "vite build",
+    "build:main": "node scripts/build-main.js",
+    "build": "npm run build:main && npm run build:renderer",
+    "start": "npm run build && electron .",
+    "typecheck": "tsc --noEmit -p tsconfig.json && tsc --noEmit -p tsconfig.main.json",
+    "test-audio": "node scripts/make-test-audio.js ./test-audio",
+    "shots": "node scripts/run-automation.js screenshots",
+    "store": "node scripts/run-automation.js store",
+    "check:formats": "node scripts/run-automation.js formats",
+    "check:persistence": "node scripts/run-automation.js persistence",
+    "check:analysis": "node scripts/run-automation.js analysis",
+    "check:portable": "node scripts/run-automation.js portable",
+    "package": "npm run build && electron-builder --win --dir",
+    "dist": "npm run build && electron-builder --win nsis",
+    "obfuscate": "node scripts/obfuscate.js",
+    "assert-obfuscated": "node scripts/assert-obfuscated.js",
+    "release": "node scripts/release.js"
+  },
+  "dependencies": {
+    "electron-updater": "^6.8.9",
+    "music-metadata": "^7.14.0"
+  },
+  "devDependencies": {
+    "@types/adm-zip": "^0.5.8",
+    "@types/node": "^22.10.2",
+    "@types/react": "^18.3.18",
+    "@types/react-dom": "^18.3.5",
+    "@vitejs/plugin-react": "^4.3.4",
+    "adm-zip": "^0.6.1",
+    "electron": "^33.3.1",
+    "electron-builder": "^25.1.8",
+    "esbuild": "^0.24.2",
+    "javascript-obfuscator": "^5.5.0",
+    "react": "^18.3.1",
+    "react-dom": "^18.3.1",
+    "typescript": "^5.7.2",
+    "vite": "^6.0.7",
+    "zustand": "^5.0.2"
+  },
+  "build": {
+    "appId": "com.slashneck.onyx",
+    "productName": "ONYX",
+    "copyright": "Copyright (C) 2026 slashneck",
+    "directories": {
+      "output": "release",
+      "buildResources": "build"
+    },
+    "files": [
+      "dist/**/*",
+      "!dist/**/*.map",
+      "node_modules/**/*",
+      "package.json"
+    ],
+    "publish": [
+      {
+        "provider": "github",
+        "owner": "slashneck",
+        "repo": "Onyx"
+      }
+    ],
+    "win": {
+      "target": [
+        "nsis",
+        "zip"
+      ],
+      "icon": "build/icon.ico",
+      "artifactName": "${productName}-${version}-${os}-${arch}.${ext}"
+    },
+    "nsis": {
+      "oneClick": false,
+      "perMachine": false,
+      "allowToChangeInstallationDirectory": true,
+      "allowElevation": false,
+      "createDesktopShortcut": true,
+      "createStartMenuShortcut": true,
+      "shortcutName": "ONYX",
+      "artifactName": "ONYX-Setup-${version}.${ext}",
+      "uninstallDisplayName": "ONYX",
+      "installerIcon": "build/icon.ico",
+      "uninstallerIcon": "build/icon.ico",
+      "installerHeaderIcon": "build/icon.ico",
+      "installerSidebar": "build/installer-sidebar.bmp",
+      "uninstallerSidebar": "build/installer-sidebar.bmp",
+      "installerHeader": "build/installer-header.bmp",
+      "deleteAppDataOnUninstall": false
+    }
+  }
+}

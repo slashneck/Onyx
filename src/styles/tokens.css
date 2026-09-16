@@ -1,0 +1,38 @@
+/* ONYX design tokens — strictly monochrome. No hues anywhere. */
+:root {
+  /* surfaces */
+  --bg: #000000;
+  --surface: #08080a;
+  --surface-raised: #0e0e11;
+  --surface-hover: rgba(255, 255, 255, 0.045);
+  --surface-active: rgba(255, 255, 255, 0.085);
+
+  /* hairlines */
+  --line: rgba(255, 255, 255, 0.07);
+  --line-strong: rgba(255, 255, 255, 0.14);
+
+  /* text */
+  --fg: #ffffff;
+  --fg-2: #9a9a9e;
+  --fg-3: #5a5a5f;
+  --fg-4: #333338;
+
+  /* type */
+  --font: 'Inter', 'Segoe UI Variable Text', 'Segoe UI', system-ui, -apple-system, sans-serif;
+  --micro: 10px;
+  --track-micro: 0.2em;
+
+  /* geometry */
+  --radius-sm: 5px;
+  --radius: 8px;
+  --radius-lg: 12px;
+  --titlebar-h: 38px;
+  --transport-h: 84px;
+  --sidebar-w: 276px;
+
+  /* motion */
+  --ease: cubic-bezier(0.22, 1, 0.36, 1);
+  --fast: 120ms var(--ease);
+  --med: 240ms var(--ease);
+  --slow: 420ms var(--ease);
+}

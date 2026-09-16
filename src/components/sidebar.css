@@ -1,0 +1,304 @@
+.sidebar {
+  width: var(--sidebar-w);
+  border-right: 1px solid var(--line);
+  background: var(--surface);
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  position: relative;
+}
+
+.side-head {
+  padding: 14px 14px 10px;
+}
+
+.seg {
+  display: flex;
+  gap: 2px;
+  background: rgba(255, 255, 255, 0.04);
+  border-radius: 7px;
+  padding: 2px;
+}
+
+.seg-btn {
+  flex: 1;
+  padding: 6px 0;
+  border-radius: 5px;
+  color: var(--fg-3);
+  transition: background var(--fast), color var(--fast);
+}
+.seg-btn:hover {
+  color: var(--fg-2);
+}
+.seg-btn.is-on {
+  background: rgba(255, 255, 255, 0.11);
+  color: var(--fg);
+}
+
+.side-search {
+  margin: 0 16px 10px;
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  border-bottom: 1px solid var(--line);
+  padding: 7px 2px;
+  color: var(--fg-3);
+  transition: border-color var(--fast);
+}
+.side-search:focus-within {
+  border-color: var(--line-strong);
+}
+.side-search input {
+  width: 100%;
+  font-size: 12px;
+}
+.side-search input::placeholder {
+  color: var(--fg-4);
+}
+
+.search-clear {
+  color: var(--fg-4);
+  flex: none;
+}
+.search-clear:hover {
+  color: var(--fg-2);
+}
+
+.side-sub {
+  padding: 2px 18px 8px;
+  color: var(--fg-4);
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+}
+
+.sort-btn {
+  color: var(--fg-4);
+}
+.sort-btn:hover:not(:disabled) {
+  color: var(--fg-2);
+}
+.sort-btn:disabled {
+  cursor: default;
+}
+
+.sort-menu {
+  position: absolute;
+  top: 96px;
+  right: 14px;
+  z-index: 30;
+  background: var(--surface-raised);
+  border: 1px solid var(--line-strong);
+  border-radius: var(--radius);
+  padding: 4px;
+  display: flex;
+  flex-direction: column;
+  min-width: 118px;
+  box-shadow: 0 18px 40px rgba(0, 0, 0, 0.7);
+  animation: onyx-rise 140ms var(--ease);
+}
+.sort-item {
+  text-align: left;
+  padding: 7px 10px;
+  border-radius: var(--radius-sm);
+  color: var(--fg-3);
+}
+.sort-item:hover {
+  background: var(--surface-hover);
+  color: var(--fg);
+}
+.sort-item.is-on {
+  color: var(--fg);
+}
+
+.track-list {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  padding: 0 8px 8px;
+}
+
+.track-row {
+  display: grid;
+  grid-template-columns: 34px 1fr auto 0px;
+  gap: 11px;
+  align-items: center;
+  padding: 7px 10px;
+  border-radius: var(--radius);
+  transition: background var(--fast);
+}
+.track-row:hover {
+  background: var(--surface-hover);
+  grid-template-columns: 34px 1fr auto 46px;
+}
+
+/* album art thumbnail — falls back to the track number when a file has none */
+.tr-art {
+  width: 34px;
+  height: 34px;
+  border-radius: 4px;
+  overflow: hidden;
+  position: relative;
+  flex: none;
+  background: linear-gradient(140deg, #1c1c20, #0a0a0c);
+  border: 1px solid var(--line);
+  display: grid;
+  place-items: center;
+}
+.tr-art img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+  /* stays monochrome like every other surface in the app */
+  filter: grayscale(1) contrast(1.06);
+}
+.tr-art-fallback {
+  font-size: 10px;
+  color: var(--fg-4);
+  font-variant-numeric: tabular-nums;
+}
+.track-row.is-current .tr-art-fallback {
+  color: var(--fg-2);
+}
+.tr-art-playing {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  background: rgba(0, 0, 0, 0.62);
+}
+.track-row.is-current {
+  background: var(--surface-active);
+}
+
+.tr-main {
+  min-width: 0;
+}
+.tr-title {
+  font-size: 12.5px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.track-row.is-current .tr-title {
+  font-weight: 500;
+}
+.tr-artist {
+  font-size: 10.5px;
+  color: var(--fg-3);
+  margin-top: 2px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.tr-dur {
+  font-size: 10.5px;
+  color: var(--fg-4);
+  font-variant-numeric: tabular-nums;
+}
+
+.tr-actions {
+  width: 0;
+  overflow: hidden;
+  opacity: 0;
+  display: flex;
+  gap: 2px;
+  transition: opacity var(--fast);
+}
+.track-row:hover .tr-actions {
+  width: 46px;
+  opacity: 1;
+}
+.tr-action {
+  width: 22px;
+  height: 22px;
+  display: grid;
+  place-items: center;
+  border-radius: 5px;
+  color: var(--fg-4);
+  transition: color var(--fast), background var(--fast);
+}
+.tr-action:hover {
+  color: var(--fg);
+  background: rgba(255, 255, 255, 0.1);
+}
+
+/* the animated "now playing" bars */
+.playing-bars {
+  display: flex;
+  gap: 2px;
+  align-items: flex-end;
+  height: 11px;
+  justify-content: flex-end;
+}
+.playing-bars i {
+  width: 2px;
+  background: var(--fg);
+  animation: onyx-eq 900ms var(--ease) infinite;
+}
+.playing-bars i:nth-child(1) {
+  height: 5px;
+  animation-delay: -200ms;
+}
+.playing-bars i:nth-child(2) {
+  height: 10px;
+  animation-delay: -520ms;
+}
+.playing-bars i:nth-child(3) {
+  height: 7px;
+  animation-delay: -80ms;
+}
+
+@keyframes onyx-eq {
+  0%,
+  100% {
+    transform: scaleY(0.35);
+  }
+  50% {
+    transform: scaleY(1);
+  }
+}
+
+.side-empty {
+  padding: 34px 18px;
+  text-align: center;
+  color: var(--fg-4);
+}
+.side-empty p {
+  color: var(--fg-3);
+  margin-bottom: 6px;
+}
+.side-empty span {
+  font-size: 11px;
+  line-height: 1.6;
+}
+
+.side-foot {
+  display: flex;
+  gap: 8px;
+  padding: 10px 14px 14px;
+  border-top: 1px solid var(--line);
+}
+
+.add-btn {
+  flex: 1;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  padding: 9px 0;
+  border: 1px solid var(--line-strong);
+  border-radius: var(--radius);
+  color: var(--fg-2);
+  transition: background var(--fast), color var(--fast), border-color var(--fast);
+}
+.add-btn:hover:not(:disabled) {
+  background: rgba(255, 255, 255, 0.07);
+  color: var(--fg);
+  border-color: rgba(255, 255, 255, 0.24);
+}
+.add-btn:disabled {
+  opacity: 0.4;
+}
