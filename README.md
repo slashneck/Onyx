@@ -48,8 +48,8 @@ the lyrics and the tags with it.
 
 ## Visualizers
 
-| | |
-|---|---|
+| Visualizer | What you see |
+| --- | --- |
 | **Spectrum** | Log spaced bars on a reflective floor, with peak caps that hold and fall |
 | **Particles** | A particle field driven by onsets, with a shockwave on every beat |
 | **Waveform** | The live waveform with its recent history receding behind it |
@@ -58,6 +58,8 @@ the lyrics and the tags with it.
 | **Orbits** | One satellite per frequency band, orbiting a core that moves with the bass |
 | **VU** | Stereo needles with real 300 ms ballistics and separate peak lamps |
 | **Lyrics** | Timed lyrics that follow the track, with the current line lit |
+
+Press <kbd>1</kbd> to <kbd>8</kbd> to jump straight to one, or <kbd>V</kbd> to step through them.
 
 ## Install
 
@@ -69,6 +71,47 @@ The setup is not code signed, so Windows SmartScreen may say it protected your P
 
 You need Windows 10 or 11, 64 bit. If you would rather not install anything, the same release has a zip you can
 unpack and run.
+
+## Hotkeys
+
+| Action | Key |
+| --- | --- |
+| Play or pause | <kbd>Space</kbd> |
+| Seek five seconds | <kbd>&larr;</kbd> / <kbd>&rarr;</kbd> |
+| Previous or next track | <kbd>Shift</kbd> + <kbd>&larr;</kbd> / <kbd>&rarr;</kbd> |
+| Volume | <kbd>&uarr;</kbd> / <kbd>&darr;</kbd> |
+| Mute | <kbd>M</kbd> |
+| Shuffle | <kbd>S</kbd> |
+| Repeat mode | <kbd>R</kbd> |
+| Pick a visualizer | <kbd>1</kbd> &hellip; <kbd>8</kbd> |
+| Next or previous visualizer | <kbd>V</kbd> / <kbd>Shift</kbd> + <kbd>V</kbd> |
+| Immersive mode | <kbd>I</kbd> |
+| Full screen | <kbd>F</kbd> |
+| Show or hide the sidebar | <kbd>B</kbd> |
+| Colour mode | <kbd>C</kbd> |
+| Edit the current track | <kbd>E</kbd> |
+| Search | <kbd>Ctrl</kbd> + <kbd>F</kbd> |
+| Close, or leave full screen | <kbd>Esc</kbd> |
+
+The media keys on your keyboard work too, through Windows' own media session.
+
+## Where your files are
+
+| What | Where |
+| --- | --- |
+| Library, settings and play state | `%AppData%\ONYX\onyx-state.json` |
+| Tag, cover and lyric edits | `<track>.onyx.json`, beside the audio file |
+| Tracks imported from an `.onyxpack` | `%AppData%\ONYX\Imported` |
+| The program | `%LocalAppData%\Programs\ONYX` (changeable during setup) |
+
+Your audio files are never rewritten. Every edit lands in the sidecar beside them, which is why a reinstall, a rebuilt
+library or a move to another drive keeps your work. Uninstalling removes the program and leaves your library, settings
+and edits where they are.
+
+## Privacy
+
+Everything ONYX does happens on your PC. There is no account, nothing to upload a library to, and no telemetry. The
+only thing it does online is ask GitHub whether a newer release exists, and fetch it when there is one.
 
 ## Building
 
@@ -83,8 +126,9 @@ engine is put together, and how the audio analysis is calibrated.
 
 ## License
 
-GPL-3.0-or-later. See [LICENSE](LICENSE).
+Copyright (C) 2026 slashneck. ONYX is free software under the
+[GNU General Public License, version 3 or later](LICENSE): you can use, change and share it, and any version you share
+has to stay under the same license with its source code available.
 
-## Credits
-
-Built by [slashneck](https://github.com/slashneck), together with Claude (Anthropic) as a co-author.
+ONYX bundles the Electron runtime and is built with React; tags are read with music-metadata. Each keeps its own
+license.
