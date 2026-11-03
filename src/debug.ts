@@ -1,4 +1,4 @@
-import type { ImportResult, TrackEdits } from '@shared/types';
+import { draftLyricLines, type ImportResult, type LyricLine, type TrackEdits } from '@shared/types';
 import { buildDemoLibrary } from './demoLibrary';
 import { audio, engine, usePlayer } from './state/player';
 
@@ -154,6 +154,90 @@ export function installDebugApi(): void {
         sidebarVisible: s.sidebarVisible,
       };
     },
+    setDotScene(id: string) {
+      usePlayer.getState().setDotScene(id);
+    },
+    setDotImage(url: string | null) {
+      usePlayer.getState().setDotImage(url);
+    },
+    setDotColor(on: boolean) {
+      if (usePlayer.getState().dotColor !== on) usePlayer.getState().toggleDotColor();
+    },
+    setLyricsCover(on: boolean) {
+      usePlayer.getState().setLyricsCoverLayout(on);
+    },
+    openEditor(id: string, tab: 'details' | 'lyrics' = 'details') {
+      usePlayer.getState().openEditor(id, tab);
+    },
+    draftLines(lyrics: string, synced: LyricLine[]) {
+      return draftLyricLines(lyrics, synced);
+    },
+    persistedState() {
+      return window.onyx.loadState();
+    },
+
+    /** Frames per second, measured across real animation frames. */
+    async fps(seconds = 3) {
+      const start = performance.now();
+      let frames = 0;
+      await new Promise<void>((resolve) => {
+        const tick = (now: number) => {
+          frames++;
+          if (now - start < seconds * 1000) requestAnimationFrame(tick);
+          else resolve();
+        };
+        requestAnimationFrame(tick);
+      });
+      return Number((frames / ((performance.now() - start) / 1000)).toFixed(1));
+    },
+
+    /** How much the contrast signal moves compared with the plain band levels. */
+    async liveStats(seconds = 6) {
+      const steps = Math.round(seconds * 30);
+      let liveSum = 0;
+      let bandSum = 0;
+      let liveMin = 1;
+      let liveMax = 0;
+      let bandMin = 1;
+      let bandMax = 0;
+      let kickMax = 0;
+      let energySum = 0;
+      let strongBeats = 0;
+      const startBeats = engine.beatCount;
+      for (let i = 0; i < steps; i++) {
+        const f = engine.lastFrame;
+        let l = 0;
+        let b = 0;
+        for (let j = 0; j < f.live.length; j++) {
+          l += f.live[j];
+          b += f.bands[j];
+        }
+        l /= f.live.length;
+        b /= f.bands.length;
+        liveSum += l;
+        bandSum += b;
+        liveMin = Math.min(liveMin, l);
+        liveMax = Math.max(liveMax, l);
+        bandMin = Math.min(bandMin, b);
+        bandMax = Math.max(bandMax, b);
+        kickMax = Math.max(kickMax, f.kick);
+        energySum += f.energy;
+        if (f.beatHit && f.beatStrength > 0.7) strongBeats++;
+        await sleep(33);
+      }
+      const n = (v: number) => Number(v.toFixed(3));
+      return {
+        liveMean: n(liveSum / steps),
+        liveSwing: n(liveMax - liveMin),
+        bandMean: n(bandSum / steps),
+        bandSwing: n(bandMax - bandMin),
+        kickMax: n(kickMax),
+        energyMean: n(energySum / steps),
+        beats: engine.beatCount - startBeats,
+        strongBeats,
+      };
+    },
+
     setColorMode(on: boolean) {
       if (usePlayer.getState().colorMode !== on) usePlayer.getState().toggleColorMode();
     },
@@ -194,10 +278,8 @@ export function installDebugApi(): void {
         confidence: Number(f.beatConfidence.toFixed(3)),
         beatPhase: Number(f.beatPhase.toFixed(3)),
         centroid: Number(f.centroid.toFixed(3)),
-        stereoWidth: Number(f.stereoWidth.toFixed(3)),
         loudness: Number(f.loudness.toFixed(3)),
-        peakL: Number(f.peakL.toFixed(3)),
-        peakR: Number(f.peakR.toFixed(3)),
+        energy: Number(f.energy.toFixed(3)),
         silent: f.silent,
         trail: readings.slice(-6),
       };

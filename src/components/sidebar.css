@@ -150,8 +150,6 @@
   height: 100%;
   object-fit: cover;
   display: block;
-  /* stays monochrome like every other surface in the app */
-  filter: grayscale(1) contrast(1.06);
 }
 .tr-art-fallback {
   font-size: 10px;

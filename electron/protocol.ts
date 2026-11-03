@@ -2,6 +2,7 @@ import { protocol } from 'electron';
 import { createReadStream, promises as fs } from 'node:fs';
 import { Readable } from 'node:stream';
 import path from 'node:path';
+import { serveCover } from './covers';
 
 export const AUDIO_SCHEME = 'onyx-media';
 
@@ -52,6 +53,8 @@ function fromMediaUrl(url: string): string {
  */
 export function registerAudioProtocol(): void {
   protocol.handle(AUDIO_SCHEME, async (request) => {
+    if (new URL(request.url).hostname === 'cover') return serveCover(request);
+
     let filePath: string;
     try {
       filePath = fromMediaUrl(request.url);

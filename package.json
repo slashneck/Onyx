@@ -1,6 +1,6 @@
 {
   "name": "onyx-player",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "description": "A local music player and visualizer for Windows.",
   "private": true,
   "main": "dist/main/main.js",

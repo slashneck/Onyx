@@ -15,6 +15,9 @@ import type { Surface, Visualizer, VisualizerOptions } from '../types';
 export function createLyrics(): Visualizer {
   let lines: LyricLine[] = [];
   let title = '';
+  let duration = 0;
+  /** Set when showing untimed lyrics: the wrap cache then indexes these. */
+  let plain: LyricLine[] = [];
   /** Smoothed scroll offset, in "line index" units. */
   let scroll = 0;
   let lastIndex = -2;
@@ -31,7 +34,7 @@ export function createLyrics(): Visualizer {
     const cached = wrapCache.get(index);
     if (cached) return cached;
 
-    const text = lines[index]?.text ?? '';
+    const text = (lines.length ? lines : plain)[index]?.text ?? '';
     if (!text) {
       wrapCache.set(index, ['']);
       return [''];
@@ -76,6 +79,10 @@ export function createLyrics(): Visualizer {
         scroll = 0;
       }
       title = options.trackTitle;
+      duration = options.duration;
+      const nextPlain = options.lyrics.length ? [] : options.plainLyrics.map((text) => ({ time: -1, text }));
+      if (nextPlain.length !== plain.length || nextPlain[0]?.text !== plain[0]?.text) wrapCache = new Map();
+      plain = nextPlain;
     },
 
     init() {
@@ -89,13 +96,32 @@ export function createLyrics(): Visualizer {
     draw({ ctx, width, height }: Surface, frame: AudioFrame) {
       ctx.clearRect(0, 0, width, height);
 
+      if (!lines.length && plain.length) {
+        // No timings to follow, so move through the text at the song's pace.
+        const size = Math.max(18, Math.min(30, width * 0.022));
+        const gap = size * 1.9;
+        const progress = duration > 0 ? clamp01(frame.position / duration) : 0;
+        const offset = progress * (plain.length - 1);
+        const maxWidth = width * 0.72;
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.font = `500 ${size.toFixed(1)}px "Inter", "Segoe UI", system-ui, sans-serif`;
+        for (let i = Math.max(0, Math.floor(offset) - 6); i < Math.min(plain.length, offset + 7); i++) {
+          const y = height * 0.5 + (i - offset) * gap;
+          const fade = clamp01(1 - Math.abs(i - offset) / 5.5);
+          ctx.fillStyle = white(0.12 + fade * 0.62);
+          wrap(ctx, i, maxWidth).slice(0, 1).forEach((row) => ctx.fillText(row, width / 2, y));
+        }
+        return;
+      }
+
       if (!lines.length) {
         drawEmpty(
           ctx,
           width,
           height,
-          title ? 'No timed lyrics for this track' : 'Nothing playing',
-          title ? 'Add them in the track editor — Lyrics tab' : 'Load a track to see its lyrics here',
+          title ? 'No lyrics for this track yet' : 'Nothing playing',
+          title ? 'Press E to find, import or paste them' : 'Load a track to see its lyrics here',
         );
         return;
       }
@@ -153,7 +179,7 @@ export function createLyrics(): Visualizer {
             ctx.shadowBlur = 22 + pop * 26;
           }
           ctx.fillStyle = white(alpha);
-          ctx.fillText(rows[r], width / 2, y);
+          ctx.fillText(rows[r] || '♪', width / 2, y);
           ctx.shadowBlur = 0;
         }
       }

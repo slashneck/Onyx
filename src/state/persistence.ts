@@ -26,6 +26,10 @@ function snapshot(): PersistedState {
     repeat: s.repeat,
     visualizerId: s.visualizerId,
     colorMode: s.colorMode,
+    lyricsCoverLayout: s.lyricsCoverLayout,
+    dotScene: s.dotScene,
+    dotColor: s.dotColor,
+    dotImage: s.dotImage,
     sidebarVisible: s.sidebarVisible,
     watchedFolders: s.watchedFolders,
   };

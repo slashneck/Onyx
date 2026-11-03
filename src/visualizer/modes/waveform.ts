@@ -52,7 +52,7 @@ export function createWaveform(): Visualizer {
     },
 
     draw({ ctx, width, height }: Surface, frame: AudioFrame) {
-      if (!history.length) this.init?.({ ctx, width, height, dpr: 1 });
+      if (!history.length) this.init?.({ ctx, gl: null, width, height, dpr: 1 });
 
       ctx.clearRect(0, 0, width, height);
       glow = approach(glow, clamp01(frame.level * 1.1 + frame.beat * 0.5), 0.12, frame.dt);

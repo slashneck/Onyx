@@ -101,12 +101,13 @@
   color: var(--fg-4);
   overflow: hidden;
 }
+.tp-art:hover {
+  border-color: rgba(255, 255, 255, 0.34);
+}
 .tp-art img {
   width: 100%;
   height: 100%;
   object-fit: cover;
-  /* strictly monochrome, even for embedded cover art */
-  filter: grayscale(1) contrast(1.05);
 }
 
 .tp-text {

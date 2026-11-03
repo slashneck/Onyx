@@ -4,11 +4,12 @@ import path from 'node:path';
 import * as mm from 'music-metadata';
 import { AUDIO_EXTENSIONS, looksLikeLrc, parseLrc, type ImportResult, type Track, type TrackEdits } from '../shared/types';
 import { isPackPath, SIDECAR_SUFFIX } from '../shared/portable';
+import { ingestCover } from './covers';
 import { importPack, readSidecar } from './portable';
 import { toMediaUrl } from './protocol';
 
 const EXT_SET = new Set<string>(AUDIO_EXTENSIONS.map((e) => `.${e}`));
-const MAX_ARTWORK_BYTES = 2 * 1024 * 1024;
+const MAX_LRC_BYTES = 2 * 1024 * 1024;
 
 export function isAudioFile(file: string): boolean {
   return EXT_SET.has(path.extname(file).toLowerCase());
@@ -92,15 +93,34 @@ export async function readTrack(filePath: string): Promise<Track> {
     if (format.container) base.format = format.container.replace(/\s+/g, '');
 
     const pic = common.picture?.[0];
-    if (pic && pic.data && pic.data.length <= MAX_ARTWORK_BYTES) {
-      const buf = Buffer.from(pic.data);
-      base.artwork = `data:${pic.format || 'image/jpeg'};base64,${buf.toString('base64')}`;
-    }
+    if (pic?.data) base.artwork = await ingestCover(pic.data);
   } catch {
     // Unreadable tags are fine — the filename-derived defaults stand.
   }
 
+  // A `song.lrc` beside the audio beats untimed tags, and is the usual way
+  // people keep lyrics they got from somewhere else.
+  if (!base.syncedLyrics.length) {
+    const lrc = await readLrcBeside(filePath);
+    if (lrc) {
+      base.lyrics = lrc;
+      base.syncedLyrics = parseLrc(lrc);
+    }
+  }
+
   return base;
+}
+
+async function readLrcBeside(filePath: string): Promise<string | null> {
+  const file = path.join(path.dirname(filePath), `${path.basename(filePath, path.extname(filePath))}.lrc`);
+  try {
+    const stat = await fs.stat(file);
+    if (!stat.isFile() || stat.size > MAX_LRC_BYTES) return null;
+    const text = await fs.readFile(file, 'utf8');
+    return looksLikeLrc(text) ? text : null;
+  } catch {
+    return null;
+  }
 }
 
 export interface ScanOptions {

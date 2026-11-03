@@ -56,6 +56,51 @@ export function looksLikeLrc(text: string): boolean {
   return /\[\d{1,3}:\d{1,2}(?:[.:]\d{1,3})?\]/.test(text);
 }
 
+const LRC_META_LINE = /^\s*\[[a-z]+:.*\]\s*$/i;
+
+/** The readable lines of a lyrics blob, with any LRC stamps and metadata removed. */
+export function plainLyricLines(lyrics: string): string[] {
+  const out: string[] = [];
+  for (const raw of lyrics.split(/\r?\n/)) {
+    if (LRC_META_LINE.test(raw)) continue;
+    const text = raw.replace(LRC_STAMP, '').trim();
+    if (text) out.push(text);
+  }
+  return out;
+}
+
+/**
+ * Rebuilds the editable list from what a track stores: `lyrics` keeps every line
+ * in order, `syncedLyrics` only the timed ones. Reading the timed list alone is
+ * what used to make untimed lines vanish when the editor was reopened.
+ */
+export function draftLyricLines(lyrics: string, synced: LyricLine[]): LyricLine[] {
+  const timed = synced.map((l) => ({ ...l }));
+  if (!lyrics.trim()) return timed;
+  if (looksLikeLrc(lyrics) && timed.length) return timed;
+
+  const plain = plainLyricLines(lyrics);
+  // Packs from 1.0.0 flattened `lyrics` onto one line; the timed list is better.
+  if (timed.length > 1 && plain.length <= 1) return timed;
+
+  const used = new Array<boolean>(timed.length).fill(false);
+  const lines: LyricLine[] = plain.map((text) => {
+    const hit = timed.findIndex((l, i) => !used[i] && l.text.trim() === text);
+    if (hit < 0) return { time: -1, text };
+    used[hit] = true;
+    return { time: timed[hit].time, text };
+  });
+
+  // Timed entries with no plain counterpart, such as instrumental breaks.
+  timed.forEach((line, i) => {
+    if (used[i]) return;
+    const at = lines.findIndex((l) => l.time > line.time);
+    if (at < 0) lines.push(line);
+    else lines.splice(at, 0, line);
+  });
+  return lines;
+}
+
 /** Index of the line active at `position`, or -1 before the first line. */
 export function activeLyricIndex(lines: LyricLine[], position: number): number {
   let lo = 0;
@@ -95,7 +140,7 @@ export interface Track {
   format: string;
   sampleRate: number | null;
   bitrate: number | null;
-  /** data: url of embedded cover art, if any */
+  /** Cover art: an onyx-media://cover/ url into the on-disk cache, if any. */
   artwork: string | null;
   addedAt: number;
 }
@@ -172,6 +217,24 @@ export interface PortableResult {
   reason?: string;
 }
 
+/** One candidate from an online lyrics search. */
+export interface LyricMatch {
+  id: number;
+  title: string;
+  artist: string;
+  album: string;
+  duration: number;
+  instrumental: boolean;
+  plainLyrics: string;
+  syncedLyrics: string;
+}
+
+export interface LyricSearchResult {
+  ok: boolean;
+  matches: LyricMatch[];
+  reason?: string;
+}
+
 export type RepeatMode = 'off' | 'all' | 'one';
 
 export interface PersistedState {
@@ -186,6 +249,12 @@ export interface PersistedState {
   repeat: RepeatMode;
   visualizerId: string;
   colorMode: boolean;
+  /** Lyrics mode shows the big cover beside the lyrics. */
+  lyricsCoverLayout: boolean;
+  dotScene: string;
+  dotColor: boolean;
+  /** The user's own image for Mirage, from the cover cache. */
+  dotImage: string | null;
   /** Per-track tag overrides, keyed by track id. */
   edits: Record<string, TrackEdits>;
   /** Mirror edits into a sidecar file next to each audio file. */
@@ -239,6 +308,10 @@ export interface OnyxApi {
   pathForFile(file: File): string | null;
   /** Opens an image picker and returns it as a data: url, or null if cancelled. */
   pickImage(): Promise<string | null>;
+  /** Stores an image in the cover cache and returns its url. */
+  storeCover(dataUrl: string): Promise<string | null>;
+  /** Searches online for lyrics. Sends the title and artist, only when called. */
+  findLyrics(query: { title: string; artist: string }): Promise<LyricSearchResult>;
   rescanFolders(folders: string[]): Promise<ImportResult>;
   loadState(): Promise<PersistedState | null>;
   saveState(state: PersistedState): Promise<void>;

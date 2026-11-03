@@ -9,6 +9,8 @@ import {
   type TrackEdits,
 } from '../shared/types';
 import { PACK_EXTENSION } from '../shared/portable';
+import { ingestDataUrl } from './covers';
+import { findLyrics } from './lyricsLookup';
 import { exportPack, writeSidecar } from './portable';
 import { startUpdater, stopUpdater } from './updater';
 import { importPaths } from './library';
@@ -80,12 +82,18 @@ function createWindow(): void {
     const script = process.env.ONYX_AUTOMATION;
     if (script && mainWindow) {
       const win = mainWindow;
-      // eslint-disable-next-line @typescript-eslint/no-var-requires
-      const run = require(script) as (ctx: { win: BrowserWindow; app: typeof app }) => Promise<void>;
-      run({ win, app }).catch((err: unknown) => {
+      const fail = (err: unknown) => {
         console.error('[onyx] automation failed', err);
         app.exit(1);
-      });
+      };
+      try {
+        // eslint-disable-next-line @typescript-eslint/no-var-requires
+        const run = require(script) as (ctx: { win: BrowserWindow; app: typeof app }) => Promise<void>;
+        run({ win, app }).catch(fail);
+      } catch (err) {
+        // Thrown here it would become a modal dialog that blocks the run.
+        fail(err);
+      }
     }
   });
 
@@ -224,9 +232,18 @@ function registerIpc(): void {
     },
   );
 
-  ipcMain.handle('onyx:reveal', (_e, target: string) => {
+  ipcMain.on('onyx:reveal', (_e, target: string) => {
     if (typeof target === 'string' && target) shell.showItemInFolder(target);
   });
+
+  ipcMain.handle('onyx:store-cover', (_e, dataUrl: string) =>
+    typeof dataUrl === 'string' ? ingestDataUrl(dataUrl) : null,
+  );
+
+  // Only ever runs when the user presses the search button in the editor.
+  ipcMain.handle('onyx:find-lyrics', (_e, query: { title?: unknown; artist?: unknown }) =>
+    findLyrics(String(query?.title ?? ''), String(query?.artist ?? '')),
+  );
 
   // Cover art replacement. The image is read here and handed over as a data
   // url; the renderer downscales it before it goes anywhere near saved state.

@@ -21,6 +21,7 @@ const EDITS = {
   year: 2026,
   trackNo: 7,
   artwork: TEST_ART,
+  lyrics: 'first line\nsecond line\n\nafter a gap',
   syncedLyrics: [
     { time: 1.5, text: 'first line' },
     { time: 4.25, text: 'second line' },
@@ -99,8 +100,9 @@ module.exports = async function run({ win, app }) {
     check('album survived the trip', t.album === EDITS.album, t.album);
     check('genre survived the trip', t.genre === EDITS.genre, t.genre);
     check('year survived the trip', t.year === EDITS.year, String(t.year));
-    check('artwork survived the trip', typeof t.artwork === 'string' && t.artwork.startsWith('data:image/'));
+    check('artwork survived the trip', typeof t.artwork === 'string' && t.artwork.startsWith('onyx-media://cover/'), t.artwork);
     check('timed lyrics survived the trip', (t.syncedLyrics ?? []).length === 2, JSON.stringify(t.syncedLyrics));
+    check('line breaks in plain lyrics survived the trip', t.lyrics === EDITS.lyrics, JSON.stringify(t.lyrics));
     check('audio is playable', typeof t.url === 'string' && t.url.startsWith('onyx-media://'));
   }
 

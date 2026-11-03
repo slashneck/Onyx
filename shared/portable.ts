@@ -57,6 +57,16 @@ function cleanString(value: unknown, max = MAX_TEXT): string | undefined {
   return text.length > max ? text.slice(0, max) : text;
 }
 
+/** Same as cleanString, for multi-line text: line breaks are the content here. */
+function cleanMultiline(value: unknown, max: number): string | undefined {
+  if (typeof value !== 'string') return undefined;
+  const text = value
+    .replace(/\r\n?/g, '\n')
+    .replace(/[\u0000-\u0009\u000b-\u001f\u007f]/g, ' ')
+    .trim();
+  return text.length > max ? text.slice(0, max) : text;
+}
+
 function cleanInt(value: unknown, min: number, max: number): number | null | undefined {
   if (value === null) return null;
   if (typeof value !== 'number' || !Number.isFinite(value)) return undefined;
@@ -109,7 +119,7 @@ export function parseSidecar(raw: unknown): OnyxSidecar | null {
   if (albumArtist !== undefined) edits.albumArtist = albumArtist;
   const genre = cleanString(source.genre);
   if (genre !== undefined) edits.genre = genre;
-  const lyrics = cleanString(source.lyrics, MAX_LYRIC_LINES * 16);
+  const lyrics = cleanMultiline(source.lyrics, MAX_LYRIC_LINES * 16);
   if (lyrics !== undefined) edits.lyrics = lyrics;
 
   const trackNo = cleanInt(source.trackNo, 0, 10000);

@@ -49,18 +49,32 @@ const BEAT_MIN_GAP = 0.2;
 const BEAT_WINDOW_PHASE = 0.18;
 const BEAT_LOCK_CONFIDENCE = 0.3;
 
-/**
- * Full-scale metering range. Distinct from the band display range: a single
- * narrow band is far quieter than the whole signal, so reusing the band ceiling
- * here pins every meter at maximum on any normally-mastered track.
- */
+/** Full-scale range for the overall loudness reading. */
 const METER_FLOOR_DB = -60;
 const METER_CEIL_DB = 0;
 
-/** True VU: 300 ms to reach 99% of a steady tone means tau ≈ 65 ms. */
-const VU_TAU = 0.065;
-/** Peak programme meter fallback, in dB per second. */
-const PPM_FALL_DB_PER_SEC = 20;
+/**
+ * Contrast tracking. `bands` is an absolute measurement, which is right for the
+ * calibrated modes but leaves a loud master pinned high with little movement.
+ * `live` re-maps each band against what that band has done recently, so a
+ * brick-walled track still has a visible floor and ceiling.
+ */
+const LIVE_RELAX_DB_PER_SEC = 1.5;
+const LIVE_MIN_SPAN_DB = 14;
+const LIVE_ATTACK_TAU = 0.012;
+const LIVE_RELEASE_TAU = 0.12;
+/** Bands quieter than this, after the tilt, are noise and stay dark. */
+const LIVE_GATE_FLOOR_DB = -75;
+const LIVE_GATE_RANGE_DB = 15;
+const ENERGY_RELAX_DB_PER_SEC = 0.6;
+const ENERGY_MIN_SPAN_DB = 8;
+/** A kick is the low end jumping this far above its own recent average. */
+const KICK_FULL_SCALE_DB = 9;
+const KICK_AVERAGE_TAU = 0.35;
+const KICK_RELEASE_TAU = 0.16;
+const KICK_MAX_HZ = 160;
+/** Cap for the output latency correction, in case a device reports nonsense. */
+const MAX_LATENCY_SEC = 0.5;
 const SILENCE_DBFS = -70;
 
 function clamp01(v: number): number {
@@ -110,14 +124,19 @@ export class AudioEngine {
   private rawDb = new Float32Array(BANDS);
   private prevDb = new Float32Array(BANDS);
 
-  private analyserL: AnalyserNode | null = null;
-  private analyserR: AnalyserNode | null = null;
-  private waveL = new Float32Array(new ArrayBuffer(0));
-  private waveR = new Float32Array(new ArrayBuffer(0));
-  private vuL = 0;
-  private vuR = 0;
-  private ppmDbL = DB_FLOOR;
-  private ppmDbR = DB_FLOOR;
+  private live = new Float32Array(BANDS);
+  private liveHi = new Float32Array(BANDS);
+  private liveLo = new Float32Array(BANDS);
+  private liveSeeded = false;
+  private energy = 0;
+  private energyHi = 0;
+  private energyLo = 0;
+  private energySeeded = false;
+  private bassAverage = DB_FLOOR;
+  private kick = 0;
+  private fluxPeak = 0;
+  private beatStrength = 0;
+  private kickBands = 1;
 
   private fluxHistory: number[] = [];
   private prevFlux = 0;
@@ -140,7 +159,6 @@ export class AudioEngine {
   private midSmooth = 0;
   private trebleSmooth = 0;
   private centroidSmooth = 0;
-  private widthSmooth = 0;
 
   private startedAt = 0;
   private lastFrameAt = 0;
@@ -150,22 +168,21 @@ export class AudioEngine {
     wave: new Float32Array(0),
     bands: this.bands,
     peaks: this.bandPeaks,
+    live: this.live,
     bass: 0,
     mid: 0,
     treble: 0,
     level: 0,
     loudness: 0,
-    levelL: 0,
-    levelR: 0,
-    peakL: 0,
-    peakR: 0,
+    energy: 0,
+    kick: 0,
+    beatStrength: 0,
     beat: 0,
     beatHit: false,
     bpm: 0,
     beatPhase: 0,
     beatConfidence: 0,
     centroid: 0,
-    stereoWidth: 0,
     silent: true,
     time: 0,
     dt: 0,
@@ -202,23 +219,6 @@ export class AudioEngine {
     analyser.connect(gain);
     gain.connect(ctx.destination);
 
-    // Side branch for per-channel metering. It never reaches the destination,
-    // so it costs nothing audible.
-    const splitter = ctx.createChannelSplitter(2);
-    const analyserL = ctx.createAnalyser();
-    const analyserR = ctx.createAnalyser();
-    for (const a of [analyserL, analyserR]) {
-      a.fftSize = 2048;
-      a.smoothingTimeConstant = 0;
-    }
-    source.connect(splitter);
-    splitter.connect(analyserL, 0);
-    splitter.connect(analyserR, 1);
-    this.analyserL = analyserL;
-    this.analyserR = analyserR;
-    this.waveL = new Float32Array(analyserL.fftSize);
-    this.waveR = new Float32Array(analyserR.fftSize);
-
     this.ctx = ctx;
     this.source = source;
     this.analyser = analyser;
@@ -250,6 +250,7 @@ export class AudioEngine {
       this.bandHiBin[i] = hi / binHz;
       const centre = Math.sqrt(lo * hi);
       this.bandTiltDb[i] = PINK_DB_PER_OCTAVE * Math.log2(centre / PINK_REF_HZ);
+      if (centre <= KICK_MAX_HZ) this.kickBands = i + 1;
     }
   }
 
@@ -315,6 +316,11 @@ export class AudioEngine {
 
       if (!Number.isFinite(db)) db = DB_FLOOR;
       this.rawDb[i] = Math.max(DB_FLOOR, db);
+      if (!silent && !this.liveSeeded) {
+        this.liveHi[i] = this.rawDb[i] + 3;
+        this.liveLo[i] = this.rawDb[i] - 3;
+      }
+      this.updateLive(i, this.rawDb[i], silent, dt);
 
       const target = silent ? 0 : dbToUnit(db + this.bandTiltDb[i]);
       const prev = this.bands[i];
@@ -330,6 +336,54 @@ export class AudioEngine {
         this.bandPeaks[i] = Math.max(this.bands[i], this.bandPeaks[i] - PEAK_FALL_PER_SEC * dt);
       }
     }
+  }
+
+  /** Re-maps one band against the range it has covered lately. */
+  private updateLive(i: number, db: number, silent: boolean, dt: number): void {
+    if (silent) {
+      this.live[i] = approach(this.live[i], 0, LIVE_RELEASE_TAU, dt);
+      return;
+    }
+    const relax = LIVE_RELAX_DB_PER_SEC * dt;
+    const hi = Math.max(db, this.liveHi[i] - relax);
+    const lo = Math.min(db, this.liveLo[i] + relax);
+    this.liveHi[i] = hi;
+    this.liveLo[i] = lo;
+
+    const span = Math.max(LIVE_MIN_SPAN_DB, hi - lo);
+    const gate = clamp01((db + this.bandTiltDb[i] - LIVE_GATE_FLOOR_DB) / LIVE_GATE_RANGE_DB);
+    const target = clamp01((db - (hi - span)) / span) * gate;
+    const prev = this.live[i];
+    this.live[i] = approach(prev, target, target > prev ? LIVE_ATTACK_TAU : LIVE_RELEASE_TAU, dt);
+  }
+
+  private updateKick(silent: boolean, dt: number): void {
+    let sum = 0;
+    for (let i = 0; i < this.kickBands; i++) sum += this.rawDb[i];
+    const bassDb = sum / this.kickBands;
+    const rise = silent ? 0 : Math.max(0, bassDb - this.bassAverage);
+    this.bassAverage = approach(this.bassAverage, bassDb, KICK_AVERAGE_TAU, dt);
+    const target = clamp01(rise / KICK_FULL_SCALE_DB);
+    this.kick = target > this.kick ? target : approach(this.kick, target, KICK_RELEASE_TAU, dt);
+  }
+
+  /** Overall level against the last stretch of the track: verse low, chorus high. */
+  private updateEnergy(rmsDb: number, silent: boolean, dt: number): void {
+    if (silent) {
+      this.energy = approach(this.energy, 0, 0.25, dt);
+      return;
+    }
+    if (!this.energySeeded) {
+      this.energyHi = rmsDb + 2;
+      this.energyLo = rmsDb - 4;
+      this.energySeeded = true;
+    }
+    const relax = ENERGY_RELAX_DB_PER_SEC * dt;
+    this.energyHi = Math.max(rmsDb, this.energyHi - relax);
+    this.energyLo = Math.min(rmsDb, this.energyLo + relax);
+    const span = Math.max(ENERGY_MIN_SPAN_DB, this.energyHi - this.energyLo);
+    const target = clamp01((rmsDb - (this.energyHi - span)) / span);
+    this.energy = approach(this.energy, target, 0.25, dt);
   }
 
   /**
@@ -505,10 +559,26 @@ export class AudioEngine {
     this.bands.fill(0);
     this.bandPeaks.fill(0);
     this.peakHold.fill(0);
-    this.ppmDbL = DB_FLOOR;
-    this.ppmDbR = DB_FLOOR;
-    this.vuL = 0;
-    this.vuR = 0;
+    this.live.fill(0);
+    this.liveSeeded = false;
+    this.energy = 0;
+    this.energySeeded = false;
+    this.bassAverage = DB_FLOOR;
+    this.kick = 0;
+    this.fluxPeak = 0;
+    this.beatStrength = 0;
+  }
+
+  /**
+   * Where the listener actually is in the track. The element reports what has
+   * been processed, which is ahead of the speakers by the output latency, and
+   * lyric timing is the one place that gap is noticeable.
+   */
+  heardPosition(): number {
+    const position = this.element.currentTime || 0;
+    if (!this.ctx) return position;
+    const latency = (this.ctx.baseLatency || 0) + (this.ctx.outputLatency || 0);
+    return Math.max(0, position - Math.min(MAX_LATENCY_SEC, latency));
   }
 
   /** Peak envelope per band, useful for cap markers. */
@@ -524,34 +594,8 @@ export class AudioEngine {
     return this.frame;
   }
 
-  private channelMetrics(
-    buf: Float32Array<ArrayBuffer>,
-    analyser: AnalyserNode | null,
-    dt: number,
-    vu: number,
-    ppmDb: number,
-  ): { vu: number; ppmDb: number } {
-    if (!analyser) return { vu, ppmDb };
-    analyser.getFloatTimeDomainData(buf);
-    let sq = 0;
-    let peak = 0;
-    for (let i = 0; i < buf.length; i++) {
-      const v = buf[i];
-      sq += v * v;
-      const a = v < 0 ? -v : v;
-      if (a > peak) peak = a;
-    }
-    const rms = Math.sqrt(sq / buf.length);
-    // VU is an averaging meter: symmetric ballistics on the linear value.
-    const nextVu = approach(vu, rms, VU_TAU, dt);
-    // PPM: instant attack, fixed dB/s fallback.
-    const peakDb = peak > 0 ? 20 * Math.log10(peak) : DB_FLOOR;
-    const decayed = ppmDb - PPM_FALL_DB_PER_SEC * dt;
-    return { vu: nextVu, ppmDb: Math.max(peakDb, decayed, DB_FLOOR) };
-  }
-
   /** Samples the analyser and returns the (reused) frame object. */
-  read(playing: boolean, position = this.element.currentTime || 0): AudioFrame {
+  read(playing: boolean, position = this.heardPosition()): AudioFrame {
     const now = performance.now() / 1000;
     const dt = Math.min(0.05, Math.max(0.0005, now - this.lastFrameAt));
     this.lastFrameAt = now;
@@ -584,6 +628,9 @@ export class AudioEngine {
     const silent = !playing || rmsDb < SILENCE_DBFS;
 
     this.computeBands(dt, silent);
+    if (!silent) this.liveSeeded = true;
+    this.updateKick(silent, dt);
+    this.updateEnergy(rmsDb, silent, dt);
 
     // Band energies from the finished band set, so they inherit the same
     // calibration as the display rather than being measured a second way.
@@ -619,28 +666,6 @@ export class AudioEngine {
     this.levelSmooth = approach(this.levelSmooth, level, level > this.levelSmooth ? 0.03 : 0.16, dt);
     this.loudnessSmooth = approach(this.loudnessSmooth, loudness, loudness > this.loudnessSmooth ? 0.02 : 0.14, dt);
     this.centroidSmooth = approach(this.centroidSmooth, centroid, 0.12, dt);
-
-    const metricsL = this.channelMetrics(this.waveL, this.analyserL, dt, this.vuL, this.ppmDbL);
-    const metricsR = this.channelMetrics(this.waveR, this.analyserR, dt, this.vuR, this.ppmDbR);
-    this.vuL = metricsL.vu;
-    this.vuR = metricsR.vu;
-    this.ppmDbL = metricsL.ppmDb;
-    this.ppmDbR = metricsR.ppmDb;
-
-    // Stereo width from the correlation between channels: 0 is mono, 1 is
-    // fully decorrelated or out of phase.
-    let dot = 0;
-    let energyL = 0;
-    let energyR = 0;
-    const pairs = Math.min(this.waveL.length, this.waveR.length);
-    for (let i = 0; i < pairs; i++) {
-      dot += this.waveL[i] * this.waveR[i];
-      energyL += this.waveL[i] * this.waveL[i];
-      energyR += this.waveR[i] * this.waveR[i];
-    }
-    const denom = Math.sqrt(energyL * energyR);
-    const correlation = denom > 1e-9 ? dot / denom : 1;
-    this.widthSmooth = approach(this.widthSmooth, clamp01((1 - correlation) / 2), 0.2, dt);
 
     // --- onsets, tempo, phase ---
     const flux = this.computeFlux(silent);
@@ -684,9 +709,11 @@ export class AudioEngine {
       }
     }
 
+    this.fluxPeak = Math.max(flux, this.fluxPeak * Math.exp(-dt / 6));
     if (hit) {
       this.lastBeatAt = now;
       this.beatEnv = 1;
+      this.beatStrength = this.fluxPeak > 0 ? clamp01(flux / this.fluxPeak) : 0;
       this.beatCount++;
     } else {
       this.beatEnv = Math.max(0, this.beatEnv - dt * 3.4);
@@ -697,17 +724,15 @@ export class AudioEngine {
     f.treble = this.trebleSmooth;
     f.level = this.levelSmooth;
     f.loudness = this.loudnessSmooth;
-    f.levelL = clamp01(this.vuL * 2.1);
-    f.levelR = clamp01(this.vuR * 2.1);
-    f.peakL = meterToUnit(this.ppmDbL);
-    f.peakR = meterToUnit(this.ppmDbR);
+    f.energy = this.energy;
+    f.kick = this.kick;
+    f.beatStrength = this.beatStrength;
     f.beat = this.beatEnv;
     f.beatHit = hit;
     f.bpm = this.bpmConfidence > 0.15 ? this.bpm : 0;
     f.beatPhase = rawPhase < 0 ? rawPhase + 1 : rawPhase;
     f.beatConfidence = this.bpmConfidence;
     f.centroid = this.centroidSmooth;
-    f.stereoWidth = this.widthSmooth;
     f.silent = silent;
     return f;
   }

@@ -46,8 +46,7 @@ module.exports = async function run({ win, app }) {
       `[analysis] ${ok ? 'PASS' : 'FAIL'} ${track.title}\n` +
         `           expected ${expected.bpm} bpm, measured ${res.settledBpm} (err ${err.toFixed(2)}), ` +
         `confidence ${res.confidence}\n` +
-        `           loudness ${res.loudness} peakL ${res.peakL} peakR ${res.peakR} ` +
-        `centroid ${res.centroid} width ${res.stereoWidth} silent ${res.silent}`,
+        `           loudness ${res.loudness} energy ${res.energy} centroid ${res.centroid} silent ${res.silent}`,
     );
   }
 

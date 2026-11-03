@@ -21,12 +21,17 @@ export interface AudioFrame {
   level: number;
   /** Overall loudness on a dB scale, 0..1 — perceptually linear. */
   loudness: number;
-  /** Per-channel level with true VU ballistics (300 ms to 99%), 0..1. */
-  levelL: number;
-  levelR: number;
-  /** Per-channel peak programme reading, 0..1. Catches what VU averages away. */
-  peakL: number;
-  peakR: number;
+  /**
+   * Each band against its own recent range, 0..1, length = BANDS. Less accurate
+   * as a measurement than `bands`, but it keeps real contrast on loud masters.
+   */
+  live: Float32Array;
+  /** Overall level against the last stretch of the track: verse low, chorus high. */
+  energy: number;
+  /** Envelope of the low end jumping above its recent average, 0..1. */
+  kick: number;
+  /** How the last beat compared to recent ones, 0..1. Holds until the next beat. */
+  beatStrength: number;
   /** Decaying beat envelope, 0..1. */
   beat: number;
   /** True only on the frame a transient was detected. */
@@ -42,8 +47,6 @@ export interface AudioFrame {
   beatConfidence: number;
   /** Spectral centroid as a position along the band axis, 0..1 — brightness. */
   centroid: number;
-  /** 0 when both channels are identical, 1 when fully decorrelated. */
-  stereoWidth: number;
   /** True when the input is below the noise floor or nothing is playing. */
   silent: boolean;
   /** Seconds since the engine started. */

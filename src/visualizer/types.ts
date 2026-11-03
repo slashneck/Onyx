@@ -4,6 +4,8 @@ import type { AudioFrame } from '../audio/types';
 /** Canvas + geometry handed to a visualizer on every call. */
 export interface Surface {
   ctx: CanvasRenderingContext2D;
+  /** Set only for modes registered with `gl: true`. */
+  gl: WebGL2RenderingContext | null;
   /** CSS pixels, not device pixels — the context is pre-scaled by dpr. */
   width: number;
   height: number;
@@ -26,6 +28,14 @@ export interface VisualizerOptions {
   lyrics: LyricLine[];
   /** Shown by the lyrics mode when a track has no timings yet. */
   trackTitle: string;
+  /** Untimed lines, for tracks with lyrics but no timings. */
+  plainLyrics: string[];
+  duration: number;
+  /** The current track's cover, if it has one. */
+  artwork: string | null;
+  dotScene: string;
+  dotColor: boolean;
+  dotImage: string | null;
 }
 
 export interface Visualizer {
@@ -39,6 +49,8 @@ export interface Visualizer {
   configure?(options: VisualizerOptions): void;
   /** Called when the mode becomes active, and after a resize. */
   init?(surface: Surface): void;
+  /** Replaces the `init` call after a resize, for modes where that is costly. */
+  resize?(surface: Surface): void;
   /** Draw one frame. Required. */
   draw(surface: Surface, frame: AudioFrame): void;
   /** Release any retained buffers when the mode is swapped out. */

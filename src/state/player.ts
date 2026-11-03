@@ -9,10 +9,12 @@ import {
   type TrackEdits,
 } from '@shared/types';
 import { AudioEngine } from '../audio/AudioEngine';
+import { DEFAULT_DOT_SCENE } from '../visualizer/dotScenes';
 import { DEFAULT_VISUALIZER, getVisualizer } from '../visualizer/registry';
 
 export type LibraryView = 'library' | 'queue';
 export type SortKey = 'added' | 'title' | 'artist' | 'album' | 'duration';
+export type EditorTab = 'details' | 'lyrics';
 
 const audio = new Audio();
 audio.preload = 'auto';
@@ -28,6 +30,8 @@ export interface PlayerState {
   library: Track[];
   /** Track currently open in the tag editor. */
   editingId: string | null;
+  /** Which tab the editor opens on. */
+  editorTab: EditorTab;
   /** Mirror edits into a `<file>.onyx.json` beside the audio. */
   writeSidecars: boolean;
   /** Play order — the queue is the source of truth for next/previous. */
@@ -42,6 +46,12 @@ export interface PlayerState {
   repeat: RepeatMode;
   visualizerId: string;
   colorMode: boolean;
+  /** Lyrics mode shows the big cover beside the lyrics. */
+  lyricsCoverLayout: boolean;
+  dotScene: string;
+  dotColor: boolean;
+  /** The user's own image for Mirage, from the cover cache. */
+  dotImage: string | null;
   sidebarVisible: boolean;
   immersive: boolean;
   fullscreen: boolean;
@@ -57,7 +67,7 @@ export interface PlayerState {
   setLibrary(tracks: Track[]): void;
   /** Adds scanned tracks together with any edits that travelled with them. */
   addImported(result: ImportResult): Track[];
-  openEditor(id: string | null): void;
+  openEditor(id: string | null, tab?: EditorTab): void;
   applyEdits(id: string, edits: TrackEdits): void;
   revertEdits(id: string): void;
   setWriteSidecars(on: boolean): void;
@@ -78,6 +88,10 @@ export interface PlayerState {
   cycleRepeat(): void;
   setVisualizer(id: string): void;
   toggleColorMode(): void;
+  setLyricsCoverLayout(on: boolean): void;
+  setDotScene(id: string): void;
+  toggleDotColor(): void;
+  setDotImage(url: string | null): void;
   setSidebar(visible: boolean): void;
   setImmersive(on: boolean): void;
   setFullscreen(on: boolean): void;
@@ -166,6 +180,7 @@ export const usePlayer = create<PlayerState>((set, get) => {
     edits: {},
     library: [],
     editingId: null,
+    editorTab: 'details',
     writeSidecars: true,
     queue: [],
     currentId: null,
@@ -178,6 +193,10 @@ export const usePlayer = create<PlayerState>((set, get) => {
     repeat: 'off',
     visualizerId: DEFAULT_VISUALIZER,
     colorMode: false,
+    lyricsCoverLayout: true,
+    dotScene: DEFAULT_DOT_SCENE,
+    dotColor: true,
+    dotImage: null,
     sidebarVisible: true,
     immersive: false,
     fullscreen: false,
@@ -217,8 +236,8 @@ export const usePlayer = create<PlayerState>((set, get) => {
       return fresh;
     },
 
-    openEditor(id) {
-      set({ editingId: id });
+    openEditor(id, tab = 'details') {
+      set({ editingId: id, editorTab: tab });
     },
 
     setWriteSidecars(on) {
@@ -451,6 +470,18 @@ export const usePlayer = create<PlayerState>((set, get) => {
     toggleColorMode() {
       set({ colorMode: !get().colorMode });
     },
+    setLyricsCoverLayout(on) {
+      set({ lyricsCoverLayout: on });
+    },
+    setDotScene(id) {
+      set({ dotScene: id });
+    },
+    toggleDotColor() {
+      set({ dotColor: !get().dotColor });
+    },
+    setDotImage(url) {
+      set({ dotImage: url });
+    },
     setSidebar(visible) {
       set({ sidebarVisible: visible });
     },
@@ -522,8 +553,15 @@ export const usePlayer = create<PlayerState>((set, get) => {
         muted: Boolean(state.muted),
         shuffle: Boolean(state.shuffle),
         repeat: state.repeat ?? 'off',
-        visualizerId: getVisualizer(state.visualizerId ?? DEFAULT_VISUALIZER).id,
+        // Mirage took over VU's slot, so anyone who left it there lands on it.
+        visualizerId: getVisualizer(
+          state.visualizerId === 'vu' ? 'dots' : (state.visualizerId ?? DEFAULT_VISUALIZER),
+        ).id,
         colorMode: Boolean(state.colorMode),
+        lyricsCoverLayout: state.lyricsCoverLayout !== false,
+        dotScene: typeof state.dotScene === 'string' ? state.dotScene : DEFAULT_DOT_SCENE,
+        dotColor: state.dotColor !== false,
+        dotImage: typeof state.dotImage === 'string' ? state.dotImage : null,
         writeSidecars: state.writeSidecars !== false,
         sidebarVisible: state.sidebarVisible ?? true,
         watchedFolders: state.watchedFolders ?? [],

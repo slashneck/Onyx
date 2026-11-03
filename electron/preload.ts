@@ -1,6 +1,7 @@
 import { contextBridge, ipcRenderer, webUtils, type IpcRendererEvent } from 'electron';
 import type {
   ImportResult,
+  LyricSearchResult,
   MediaCommand,
   NowPlayingPayload,
   OnyxApi,
@@ -38,6 +39,8 @@ const api: OnyxApi = {
   },
   rescanFolders: (folders) => ipcRenderer.invoke('onyx:rescan-folders', folders) as Promise<ImportResult>,
   pickImage: () => ipcRenderer.invoke('onyx:pick-image') as Promise<string | null>,
+  storeCover: (dataUrl) => ipcRenderer.invoke('onyx:store-cover', dataUrl) as Promise<string | null>,
+  findLyrics: (query) => ipcRenderer.invoke('onyx:find-lyrics', query) as Promise<LyricSearchResult>,
   loadState: () => ipcRenderer.invoke('onyx:load-state') as Promise<PersistedState | null>,
   saveState: (state) => ipcRenderer.invoke('onyx:save-state', state) as Promise<void>,
   updateNowPlaying: (payload: NowPlayingPayload) => ipcRenderer.send('onyx:now-playing', payload),

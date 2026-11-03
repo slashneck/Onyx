@@ -114,11 +114,25 @@ function makeSweep(seconds) {
   return [left, right];
 }
 
+/**
+ * The same groove through a hard limiter, the way commercial masters arrive.
+ * Levels barely move and every band sits near the top, which is the case the
+ * analysis has to keep reacting to.
+ */
+function makeLoudMaster(seconds, bpm) {
+  const [left, right] = makeBeatTrack(seconds, bpm);
+  for (const channel of [left, right]) {
+    for (let i = 0; i < channel.length; i++) channel[i] = Math.tanh(channel[i] * 7) * 0.97;
+  }
+  return [left, right];
+}
+
 const outDir = process.argv[2] || path.join(__dirname, '..', 'test-audio');
 fs.mkdirSync(outDir, { recursive: true });
 
 writeWav(path.join(outDir, '01 Pulse Test 120bpm.wav'), makeBeatTrack(45, 120));
 writeWav(path.join(outDir, '02 Drive Test 140bpm.wav'), makeBeatTrack(30, 140));
 writeWav(path.join(outDir, '03 Spectrum Sweep.wav'), makeSweep(24));
+writeWav(path.join(outDir, '04 Loud Master 128bpm.wav'), makeLoudMaster(30, 128));
 
 console.log('wrote test audio to', outDir);

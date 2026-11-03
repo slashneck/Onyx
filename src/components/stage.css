@@ -6,17 +6,22 @@
   background: radial-gradient(125% 95% at 50% 45%, #0b0b0d 0%, #000 62%);
 }
 
-.viz-canvas {
+.viz-canvas,
+.viz-canvas-gl {
   position: absolute;
   inset: 0;
   width: 100%;
   height: 100%;
   display: block;
 }
+.viz-canvas-gl {
+  display: none;
+}
 
 .stage-overlay {
   position: absolute;
   inset: 0;
+  z-index: 2;
   display: flex;
   flex-direction: column;
   justify-content: space-between;
@@ -41,6 +46,9 @@
 
 .stage-now {
   min-width: 0;
+}
+.stage-now.is-hidden {
+  visibility: hidden;
 }
 .stage-now-label {
   color: var(--fg-3);
@@ -92,6 +100,33 @@
 
 .stage-hint {
   color: var(--fg-4);
+}
+
+.scene-picker {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 1px;
+  border: 1px solid var(--line-strong);
+  border-radius: var(--radius);
+  overflow: hidden;
+  pointer-events: auto;
+  backdrop-filter: blur(14px);
+  min-width: 0;
+}
+.scene-btn {
+  padding: 6px 11px;
+  color: var(--fg-3);
+  background: rgba(0, 0, 0, 0.42);
+  transition: background var(--fast), color var(--fast);
+}
+.scene-btn:hover {
+  color: var(--fg);
+  background: rgba(255, 255, 255, 0.08);
+}
+.scene-btn.is-on {
+  background: var(--fg);
+  color: #000;
+  font-weight: 600;
 }
 
 .stage-actions {

@@ -111,7 +111,6 @@
   width: 100%;
   height: 100%;
   object-fit: cover;
-  filter: grayscale(1) contrast(1.06);
 }
 .art-actions {
   display: flex;
@@ -202,6 +201,7 @@
   display: flex;
   align-items: center;
   gap: 8px;
+  flex-wrap: wrap;
 }
 .sync-play {
   width: 30px;
@@ -346,6 +346,196 @@
   line-height: 1.6;
 }
 
+/* ---- keyboard sync ---- */
+.sync {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  min-height: 400px;
+}
+.sync-top {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.sync-progress {
+  color: var(--fg-3);
+}
+.sync-offset {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  color: var(--fg-4);
+}
+.sync-offset .ed-btn {
+  padding: 5px 9px;
+}
+.sync-offset-value {
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+  color: var(--fg-2);
+  min-width: 34px;
+  text-align: center;
+}
+.sync-stack {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: 5px;
+  min-height: 300px;
+}
+.sync-line {
+  display: grid;
+  grid-template-columns: 74px 1fr;
+  gap: 12px;
+  align-items: baseline;
+  padding: 4px 10px;
+  border-radius: 7px;
+  font-size: 15px;
+  color: var(--fg-3);
+}
+.sync-line.is-past {
+  color: var(--fg-3);
+  font-size: 13px;
+}
+.sync-line.is-current {
+  color: var(--fg);
+  font-size: 22px;
+  font-weight: 600;
+  padding: 11px 10px;
+  background: rgba(255, 255, 255, 0.08);
+}
+.sync-line-time {
+  font-size: 11px;
+  font-weight: 400;
+  font-variant-numeric: tabular-nums;
+  color: var(--fg-3);
+}
+.sync-finished {
+  text-align: center;
+  font-size: 15px;
+  color: var(--fg);
+  padding: 14px 0;
+}
+.sync-legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px 14px;
+  color: var(--fg-3);
+  letter-spacing: 0.08em;
+  padding-top: 11px;
+  border-top: 1px solid var(--line);
+}
+.sync-legend b {
+  color: var(--fg);
+  font-weight: 600;
+}
+
+/* ---- lyric search ---- */
+.finder {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.finder-form {
+  display: flex;
+  gap: 8px;
+}
+.finder-form input {
+  flex: 1;
+  min-width: 0;
+  border: 1px solid var(--line-strong);
+  border-radius: 7px;
+  padding: 8px 11px;
+  font-size: 13px;
+  background: rgba(255, 255, 255, 0.02);
+}
+.finder-form input:focus {
+  border-color: rgba(255, 255, 255, 0.34);
+}
+.finder-note {
+  font-size: 11px;
+  color: var(--fg-3);
+}
+.finder-message {
+  font-size: 12.5px;
+  color: var(--fg-2);
+  padding: 8px 2px;
+}
+.finder-results {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  max-height: 300px;
+  overflow-y: auto;
+}
+.finder-row {
+  display: grid;
+  grid-template-columns: 1fr auto auto;
+  gap: 12px;
+  align-items: center;
+  padding: 8px 10px;
+  border-radius: 7px;
+  text-align: left;
+  transition: background var(--fast);
+}
+.finder-row:hover {
+  background: var(--surface-hover);
+}
+.finder-main {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.finder-title,
+.finder-sub {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.finder-title {
+  font-size: 13px;
+}
+.finder-sub {
+  font-size: 11px;
+  color: var(--fg-3);
+}
+.finder-length {
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+  color: var(--fg-3);
+}
+.finder-length.is-close {
+  color: var(--fg);
+}
+.finder-badge {
+  padding: 3px 7px;
+  border: 1px solid var(--line-strong);
+  border-radius: 5px;
+  color: var(--fg-3);
+}
+.finder-badge.is-timed {
+  color: var(--fg);
+  border-color: rgba(255, 255, 255, 0.3);
+}
+
+/* ---- closing with unsaved changes ---- */
+.editor-confirm {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 11px 18px;
+  border-top: 1px solid var(--line-strong);
+  background: rgba(255, 255, 255, 0.05);
+}
+.editor-confirm span {
+  flex: 1;
+  font-size: 12.5px;
+}
+
 .lyric-foot {
   display: flex;
   align-items: center;
@@ -365,11 +555,8 @@
   border-top: 1px solid var(--line);
   background: rgba(255, 255, 255, 0.015);
 }
-.editor-foot-note {
-  color: var(--fg-4);
+.editor-foot-space {
   flex: 1;
-  text-align: center;
-  letter-spacing: 0.1em;
 }
 .editor-foot-actions {
   display: flex;

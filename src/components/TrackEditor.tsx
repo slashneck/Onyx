@@ -1,19 +1,42 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import {
+  draftLyricLines,
   formatLrcTime,
   looksLikeLrc,
   parseLrc,
   toLrc,
   type LyricLine,
+  type LyricMatch,
   type Track,
   type TrackEdits,
 } from '@shared/types';
-import { audio, usePlayer } from '../state/player';
+import { engine, usePlayer, type EditorTab } from '../state/player';
+import { pickCoverImage } from '../utils/artwork';
 import { formatTime } from '../utils/format';
 import { IconClose, IconDisc, IconPause, IconPlay, IconTrash } from './icons';
+import { LyricFinder } from './LyricFinder';
+import { LyricSync } from './LyricSync';
 import './trackeditor.css';
 
-type Tab = 'details' | 'lyrics';
+/** What the lyrics tab is showing besides the plain list of lines. */
+type LyricPanel = 'list' | 'paste' | 'find' | 'sync';
+
+const MAX_LYRIC_FILE_BYTES = 2 * 1024 * 1024;
+
+function isTypingTarget(target: EventTarget | null): boolean {
+  const el = target as HTMLElement | null;
+  return Boolean(el && (el.tagName === 'INPUT' || el.tagName === 'TEXTAREA' || el.isContentEditable));
+}
+
+/** Turns pasted or imported text into editable lines, keeping any timestamps. */
+function linesFromText(text: string): LyricLine[] {
+  if (looksLikeLrc(text)) return parseLrc(text);
+  return text
+    .split(/\r?\n/)
+    .map((t) => t.trim())
+    .filter(Boolean)
+    .map((t) => ({ time: -1, text: t }));
+}
 
 interface Draft {
   title: string;
@@ -37,36 +60,8 @@ function toDraft(track: Track): Draft {
     year: track.year == null ? '' : String(track.year),
     genre: track.genre,
     artwork: track.artwork,
-    lines: track.syncedLyrics.length
-      ? track.syncedLyrics.map((l) => ({ ...l }))
-      : track.lyrics
-        ? track.lyrics
-            .split(/\r?\n/)
-            .map((text) => text.trim())
-            .filter(Boolean)
-            .map((text) => ({ time: -1, text }))
-        : [],
+    lines: draftLyricLines(track.lyrics, track.syncedLyrics),
   };
-}
-
-/** Shrinks a picked image so saved state doesn't balloon with a 12 MP photo. */
-async function downscale(dataUrl: string, max = 640): Promise<string> {
-  const img = new Image();
-  await new Promise((resolve, reject) => {
-    img.onload = resolve;
-    img.onerror = () => reject(new Error('could not decode image'));
-    img.src = dataUrl;
-  });
-  const scale = Math.min(1, max / Math.max(img.naturalWidth, img.naturalHeight));
-  const w = Math.max(1, Math.round(img.naturalWidth * scale));
-  const h = Math.max(1, Math.round(img.naturalHeight * scale));
-  const canvas = document.createElement('canvas');
-  canvas.width = w;
-  canvas.height = h;
-  const ctx = canvas.getContext('2d');
-  if (!ctx) return dataUrl;
-  ctx.drawImage(img, 0, 0, w, h);
-  return canvas.toDataURL('image/jpeg', 0.88);
 }
 
 /** Shell: resolves the track, so the editor itself never deals with null. */
@@ -93,17 +88,20 @@ function TrackEditorPanel({ track }: { track: Track }): JSX.Element {
   const playTrack = usePlayer((s) => s.playTrack);
   const seek = usePlayer((s) => s.seek);
 
-  const [tab, setTab] = useState<Tab>('details');
+  const [tab, setTab] = useState<EditorTab>(() => usePlayer.getState().editorTab);
   const [draft, setDraft] = useState<Draft>(() => toDraft(track));
+  const [panel, setPanel] = useState<LyricPanel>('list');
   const [bulk, setBulk] = useState('');
-  const [showBulk, setShowBulk] = useState(false);
   const [busy, setBusy] = useState(false);
   const [now, setNow] = useState(0);
+  const [confirmClose, setConfirmClose] = useState(false);
   const activeRowRef = useRef<HTMLDivElement>(null);
+  const fileInputRef = useRef<HTMLInputElement>(null);
+  const savedRef = useRef(JSON.stringify(draft));
 
   // Live clock for the sync tab.
   useEffect(() => {
-    const tick = () => setNow(audio.currentTime || 0);
+    const tick = () => setNow(engine.heardPosition());
     tick();
     const id = window.setInterval(tick, 90);
     return () => window.clearInterval(id);
@@ -113,6 +111,9 @@ function TrackEditorPanel({ track }: { track: Track }): JSX.Element {
   useEffect(() => {
     if (tab === 'lyrics') activeRowRef.current?.scrollIntoView({ block: 'nearest' });
   }, [now, tab]);
+
+  const latestLinesRef = useRef(draft.lines);
+  latestLinesRef.current = draft.lines;
 
   const isCurrent = currentId === track.id;
   const hasOverrides = Boolean(edits[track.id] && Object.keys(edits[track.id]).length);
@@ -126,6 +127,39 @@ function TrackEditorPanel({ track }: { track: Track }): JSX.Element {
   function close() {
     openEditor(null);
   }
+
+  /** Closing with unsaved work asks first, because a synced song is real effort. */
+  function requestClose() {
+    if (JSON.stringify(draft) === savedRef.current) close();
+    else setConfirmClose(true);
+  }
+
+  // Runs in the capture phase so the app's own Esc handling can't discard a draft.
+  const requestCloseRef = useRef(requestClose);
+  requestCloseRef.current = requestClose;
+  const playPauseRef = useRef(() => undefined as void);
+  playPauseRef.current = () => {
+    if (usePlayer.getState().currentId === track.id) toggle();
+    else playTrack(track.id);
+  };
+  const syncingRef = useRef(false);
+  syncingRef.current = panel === 'sync';
+
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (syncingRef.current) return;
+      if (e.key === 'Escape') {
+        e.stopPropagation();
+        requestCloseRef.current();
+      } else if (e.key === ' ' && !isTypingTarget(e.target)) {
+        e.preventDefault();
+        e.stopPropagation();
+        playPauseRef.current();
+      }
+    };
+    window.addEventListener('keydown', onKey, { capture: true });
+    return () => window.removeEventListener('keydown', onKey, { capture: true });
+  }, []);
 
   /**
    * Turns the draft into an override set. Only fields that actually differ from
@@ -154,19 +188,76 @@ function TrackEditorPanel({ track }: { track: Track }): JSX.Element {
     put('genre', draft.genre.trim(), base?.genre);
     put('artwork', draft.artwork, base?.artwork);
 
+    // A timed line with no text is a deliberate instrumental break.
     const sorted = draft.lines
-      .filter((l) => l.text.trim().length > 0 && l.time >= 0)
+      .filter((l) => l.time >= 0)
       .map((l) => ({ time: Number(l.time.toFixed(2)), text: l.text.trim() }))
       .sort((a, b) => a.time - b.time);
     put('syncedLyrics', sorted, base?.syncedLyrics);
-    put('lyrics', draft.lines.map((l) => l.text).join('\n'), base?.lyrics);
+    const text = draft.lines
+      .map((l) => l.text.trim())
+      .filter(Boolean)
+      .join('\n');
+    put('lyrics', text, base?.lyrics);
 
     return next;
   }
 
-  function save() {
+  /** Stores the draft without closing, so finished sync work is safe right away. */
+  function commit() {
     applyEdits(track.id, buildEdits());
+    savedRef.current = JSON.stringify(draft);
+  }
+
+  function save() {
+    commit();
     close();
+  }
+
+  function revert() {
+    revertEdits(track.id);
+    const base = usePlayer.getState().baseLibrary.find((t) => t.id === track.id);
+    const fresh = toDraft(base ?? track);
+    setDraft(fresh);
+    savedRef.current = JSON.stringify(fresh);
+    setPanel('list');
+  }
+
+  /** Sync edits are in the draft by now, but state updates land after this call. */
+  function finishSync(lines: LyricLine[]) {
+    const synced = lines
+      .filter((l) => l.time >= 0)
+      .map((l) => ({ time: Number(l.time.toFixed(2)), text: l.text.trim() }))
+      .sort((a, b) => a.time - b.time);
+    const text = lines
+      .map((l) => l.text.trim())
+      .filter(Boolean)
+      .join('\n');
+    applyEdits(track.id, { syncedLyrics: synced, lyrics: text });
+    savedRef.current = JSON.stringify({ ...draft, lines });
+    setPanel('list');
+  }
+
+  function loadLines(lines: LyricLine[]) {
+    patch({ lines });
+    setPanel('list');
+  }
+
+  async function importFile(file: File | undefined) {
+    if (!file) return;
+    if (file.size > MAX_LYRIC_FILE_BYTES) {
+      setError('That lyrics file is too large.');
+      return;
+    }
+    const lines = linesFromText(await file.text());
+    if (lines.length) loadLines(lines);
+    else setError('No lyrics found in that file.');
+  }
+
+  function pickMatch(match: LyricMatch) {
+    const lines = match.syncedLyrics ? parseLrc(match.syncedLyrics) : linesFromText(match.plainLyrics);
+    if (lines.length) loadLines(lines);
+    else setError('That result has no lyrics in it.');
   }
 
   async function exportSong() {
@@ -190,8 +281,8 @@ function TrackEditorPanel({ track }: { track: Track }): JSX.Element {
   async function pickArtwork() {
     setBusy(true);
     try {
-      const picked = await window.onyx.pickImage();
-      if (picked) patch({ artwork: await downscale(picked) });
+      const picked = await pickCoverImage();
+      if (picked) patch({ artwork: picked });
     } catch {
       /* unreadable image — leave the current art alone */
     } finally {
@@ -200,9 +291,8 @@ function TrackEditorPanel({ track }: { track: Track }): JSX.Element {
   }
 
   function stampLine(index: number) {
-    const time = audio.currentTime || 0;
+    const time = engine.heardPosition();
     setDraft((d) => {
-      if (!d) return d;
       const lines = d.lines.slice();
       lines[index] = { ...lines[index], time: Number(time.toFixed(2)) };
       return { ...d, lines };
@@ -210,41 +300,42 @@ function TrackEditorPanel({ track }: { track: Track }): JSX.Element {
   }
 
   function nudgeAll(delta: number) {
-    setDraft((d) =>
-      d
-        ? {
-            ...d,
-            lines: d.lines.map((l) => (l.time >= 0 ? { ...l, time: Math.max(0, l.time + delta) } : l)),
-          }
-        : d,
-    );
+    setDraft((d) => ({
+      ...d,
+      lines: d.lines.map((l) => (l.time >= 0 ? { ...l, time: Math.max(0, l.time + delta) } : l)),
+    }));
   }
 
   function applyBulk() {
-    const text = bulk;
-    if (looksLikeLrc(text)) {
-      patch({ lines: parseLrc(text) });
-    } else {
-      patch({
-        lines: text
-          .split(/\r?\n/)
-          .map((t) => t.trim())
-          .filter(Boolean)
-          .map((t) => ({ time: -1, text: t })),
-      });
-    }
-    setShowBulk(false);
+    loadLines(linesFromText(bulk));
+    setBulk('');
+  }
+
+  function startSync() {
+    if (!draft.lines.length) return;
+    setPanel('sync');
   }
 
   return (
-    <div className="editor-veil" onMouseDown={close}>
-      <div className="editor" onMouseDown={(e) => e.stopPropagation()} role="dialog" aria-label="Edit track">
+    <div className="editor-veil" onMouseDown={requestClose}>
+      <div
+        className="editor"
+        onMouseDown={(e) => e.stopPropagation()}
+        onDragOver={(e) => e.preventDefault()}
+        onDrop={(e) => {
+          e.preventDefault();
+          setTab('lyrics');
+          void importFile(e.dataTransfer.files[0]);
+        }}
+        role="dialog"
+        aria-label="Edit track"
+      >
         <header className="editor-head">
           <div>
             <div className="micro editor-eyebrow">Edit track</div>
             <h2>{track.title}</h2>
           </div>
-          <button className="editor-x" onClick={close} title="Close (Esc)">
+          <button className="editor-x" onClick={requestClose} title="Close (Esc)">
             <IconClose width={13} height={13} />
           </button>
         </header>
@@ -316,132 +407,187 @@ function TrackEditorPanel({ track }: { track: Track }): JSX.Element {
           </div>
         ) : (
           <div className="editor-body editor-lyrics">
-            <div className="sync-bar">
-              <button
-                className="sync-play"
-                onClick={() => (isCurrent ? toggle() : playTrack(track.id))}
-                title={isCurrent && playing ? 'Pause' : 'Play this track'}
-              >
-                {isCurrent && playing ? <IconPause width={12} height={12} /> : <IconPlay width={12} height={12} />}
-              </button>
-              <span className="sync-clock">{formatTime(now)}</span>
-              <div className="sync-spacer" />
-              <button className="ed-btn micro" onClick={() => seek(Math.max(0, now - 5))} disabled={!isCurrent}>
-                −5s
-              </button>
-              <button className="ed-btn micro" onClick={() => nudgeAll(-0.25)} disabled={!timed.length}>
-                Shift −0.25
-              </button>
-              <button className="ed-btn micro" onClick={() => nudgeAll(0.25)} disabled={!timed.length}>
-                Shift +0.25
-              </button>
-              <button className="ed-btn micro" onClick={() => setShowBulk((v) => !v)}>
-                {showBulk ? 'Cancel' : 'Paste lyrics'}
-              </button>
-            </div>
-
-            {!isCurrent && (
-              <p className="sync-hint micro">Press play to sync against this track</p>
-            )}
-
-            {showBulk ? (
-              <div className="bulk">
-                <textarea
-                  value={bulk}
-                  onChange={(e) => setBulk(e.target.value)}
-                  placeholder={'One line per row, or paste an .lrc:\n[00:12.40]First line\n[00:16.10]Second line'}
-                  spellCheck={false}
-                />
-                <div className="bulk-actions">
-                  <span className="micro">
-                    {looksLikeLrc(bulk) ? 'Timestamps detected — they will be kept' : 'Plain text — you can time it below'}
-                  </span>
-                  <button className="ed-btn micro is-primary" onClick={applyBulk} disabled={!bulk.trim()}>
-                    Load lines
-                  </button>
-                </div>
-              </div>
+            {panel === 'sync' ? (
+              <LyricSync
+                trackId={track.id}
+                lines={draft.lines}
+                onChange={(lines) => patch({ lines })}
+                onDone={() => finishSync(latestLinesRef.current)}
+              />
             ) : (
               <>
-                <div className="lyric-rows">
-                  {draft.lines.length === 0 && (
-                    <div className="lyric-empty">
-                      <p className="micro">No lyrics yet</p>
-                      <span>Use “Paste lyrics” to add lines, then time them as the track plays.</span>
+                <div className="sync-bar">
+                  <button
+                    className="sync-play"
+                    onClick={() => (isCurrent ? toggle() : playTrack(track.id))}
+                    title={isCurrent && playing ? 'Pause (Space)' : 'Play this track (Space)'}
+                  >
+                    {isCurrent && playing ? <IconPause width={12} height={12} /> : <IconPlay width={12} height={12} />}
+                  </button>
+                  <span className="sync-clock">{formatTime(now)}</span>
+                  <div className="sync-spacer" />
+                  <button className="ed-btn micro" onClick={() => setPanel(panel === 'find' ? 'list' : 'find')}>
+                    Find lyrics
+                  </button>
+                  <button className="ed-btn micro" onClick={() => fileInputRef.current?.click()}>
+                    Import file
+                  </button>
+                  <button className="ed-btn micro" onClick={() => setPanel(panel === 'paste' ? 'list' : 'paste')}>
+                    Paste
+                  </button>
+                  <button
+                    className="ed-btn micro is-primary"
+                    onClick={startSync}
+                    disabled={!draft.lines.length}
+                    title="Time the lines by tapping along as the song plays"
+                  >
+                    Sync with keyboard
+                  </button>
+                  <input
+                    ref={fileInputRef}
+                    type="file"
+                    accept=".lrc,.txt"
+                    hidden
+                    onChange={(e) => {
+                      void importFile(e.target.files?.[0]);
+                      e.target.value = '';
+                    }}
+                  />
+                </div>
+
+                {panel === 'find' && (
+                  <LyricFinder
+                    title={draft.title}
+                    artist={draft.artist}
+                    duration={track.duration}
+                    onPick={pickMatch}
+                    onCancel={() => setPanel('list')}
+                  />
+                )}
+
+                {panel === 'paste' && (
+                  <div className="bulk">
+                    <textarea
+                      value={bulk}
+                      onChange={(e) => setBulk(e.target.value)}
+                      placeholder={'One line per row, or paste an .lrc:\n[00:12.40]First line\n[00:16.10]Second line'}
+                      spellCheck={false}
+                      autoFocus
+                    />
+                    <div className="bulk-actions">
+                      <span className="micro">
+                        {looksLikeLrc(bulk) ? 'Timestamps found, they will be kept' : 'Plain text, sync it afterwards'}
+                      </span>
+                      <button className="ed-btn micro is-primary" onClick={applyBulk} disabled={!bulk.trim()}>
+                        Load lines
+                      </button>
                     </div>
-                  )}
-                  {draft.lines.map((line, i) => {
-                    const timedIndex = timed.indexOf(line);
-                    const isActive = timedIndex >= 0 && timedIndex === activeIndex;
-                    return (
-                      <div
-                        key={i}
-                        className={`lyric-row${isActive ? ' is-active' : ''}${line.time < 0 ? ' is-untimed' : ''}`}
-                        ref={isActive ? activeRowRef : undefined}
+                  </div>
+                )}
+
+                {panel === 'list' && (
+                  <>
+                    <div className="lyric-rows">
+                      {draft.lines.length === 0 && (
+                        <div className="lyric-empty">
+                          <p className="micro">No lyrics yet</p>
+                          <span>
+                            Find them online, import or drop an .lrc file here, or paste the text. A song.lrc beside the
+                            audio file is picked up on its own.
+                          </span>
+                        </div>
+                      )}
+                      {draft.lines.map((line, i) => {
+                        const timedIndex = timed.indexOf(line);
+                        const isActive = timedIndex >= 0 && timedIndex === activeIndex;
+                        return (
+                          <div
+                            key={i}
+                            className={`lyric-row${isActive ? ' is-active' : ''}${line.time < 0 ? ' is-untimed' : ''}`}
+                            ref={isActive ? activeRowRef : undefined}
+                          >
+                            <button
+                              className="lyric-time"
+                              onClick={() => line.time >= 0 && seek(line.time)}
+                              title={line.time >= 0 ? 'Jump to this line' : 'Not timed yet'}
+                            >
+                              {line.time >= 0 ? formatLrcTime(line.time) : '--:--.--'}
+                            </button>
+                            <input
+                              value={line.text}
+                              placeholder={line.time >= 0 ? 'Instrumental break' : ''}
+                              onChange={(e) => {
+                                const text = e.target.value;
+                                setDraft((d) => {
+                                  const lines = d.lines.slice();
+                                  lines[i] = { ...lines[i], text };
+                                  return { ...d, lines };
+                                });
+                              }}
+                            />
+                            <button className="lyric-set micro" onClick={() => stampLine(i)} title="Stamp current time">
+                              Set
+                            </button>
+                            <button
+                              className="lyric-del"
+                              onClick={() => setDraft((d) => ({ ...d, lines: d.lines.filter((_, j) => j !== i) }))}
+                              title="Delete line"
+                            >
+                              <IconTrash width={11} height={11} />
+                            </button>
+                          </div>
+                        );
+                      })}
+                    </div>
+                    <div className="lyric-foot">
+                      <button
+                        className="ed-btn micro"
+                        onClick={() => setDraft((d) => ({ ...d, lines: [...d.lines, { time: -1, text: '' }] }))}
                       >
-                        <button
-                          className="lyric-time"
-                          onClick={() => line.time >= 0 && seek(line.time)}
-                          title={line.time >= 0 ? 'Jump to this line' : 'Not timed yet'}
-                        >
-                          {line.time >= 0 ? formatLrcTime(line.time) : '--:--.--'}
-                        </button>
-                        <input
-                          value={line.text}
-                          onChange={(e) => {
-                            const text = e.target.value;
-                            setDraft((d) => {
-                              if (!d) return d;
-                              const lines = d.lines.slice();
-                              lines[i] = { ...lines[i], text };
-                              return { ...d, lines };
-                            });
-                          }}
-                        />
-                        <button className="lyric-set micro" onClick={() => stampLine(i)} title="Stamp current time">
-                          Set
-                        </button>
-                        <button
-                          className="lyric-del"
-                          onClick={() =>
-                            setDraft((d) => (d ? { ...d, lines: d.lines.filter((_, j) => j !== i) } : d))
-                          }
-                          title="Delete line"
-                        >
-                          <IconTrash width={11} height={11} />
-                        </button>
-                      </div>
-                    );
-                  })}
-                </div>
-                <div className="lyric-foot">
-                  <button
-                    className="ed-btn micro"
-                    onClick={() =>
-                      setDraft((d) => (d ? { ...d, lines: [...d.lines, { time: -1, text: '' }] } : d))
-                    }
-                  >
-                    Add line
-                  </button>
-                  <button
-                    className="ed-btn micro"
-                    onClick={() => navigator.clipboard?.writeText(toLrc(timed))}
-                    disabled={!timed.length}
-                    title="Copy as .lrc"
-                  >
-                    Copy LRC
-                  </button>
-                  <span className="micro lyric-count">
-                    {timed.length} of {draft.lines.length} timed
-                  </span>
-                </div>
+                        Add line
+                      </button>
+                      <button className="ed-btn micro" onClick={() => nudgeAll(-0.25)} disabled={!timed.length}>
+                        Earlier
+                      </button>
+                      <button className="ed-btn micro" onClick={() => nudgeAll(0.25)} disabled={!timed.length}>
+                        Later
+                      </button>
+                      <button
+                        className="ed-btn micro"
+                        onClick={() => navigator.clipboard?.writeText(toLrc(timed))}
+                        disabled={!timed.length}
+                        title="Copy as .lrc"
+                      >
+                        Copy LRC
+                      </button>
+                      <span className="micro lyric-count">
+                        {timed.length} of {draft.lines.length} timed
+                      </span>
+                    </div>
+                  </>
+                )}
               </>
             )}
           </div>
         )}
 
+        {confirmClose && (
+          <div className="editor-confirm">
+            <span>You have unsaved changes.</span>
+            <button className="ed-btn micro" onClick={() => setConfirmClose(false)}>
+              Keep editing
+            </button>
+            <button className="ed-btn micro" onClick={close}>
+              Discard
+            </button>
+            <button className="ed-btn micro is-primary" onClick={save}>
+              Save
+            </button>
+          </div>
+        )}
+
         <footer className="editor-foot">
-          <button className="ed-btn micro" onClick={() => revertEdits(track.id)} disabled={!hasOverrides}>
+          <button className="ed-btn micro" onClick={revert} disabled={!hasOverrides}>
             Revert to file tags
           </button>
           <button className="ed-btn micro" onClick={exportSong} disabled={busy} title="Bundle this song and its metadata into one shareable file">
@@ -450,13 +596,13 @@ function TrackEditorPanel({ track }: { track: Track }): JSX.Element {
           <button
             className={`ed-btn micro${writeSidecars ? ' is-on' : ''}`}
             onClick={() => setWriteSidecars(!writeSidecars)}
-            title="Keep a .onyx.json next to the audio file so these edits travel with it"
+            title="Keep a .onyx.json next to the audio file so these edits travel with it. The audio file itself is never modified."
           >
             {writeSidecars ? 'Saving beside file' : 'App only'}
           </button>
-          <div className="editor-foot-note micro">The audio file itself is never modified</div>
+          <div className="editor-foot-space" />
           <div className="editor-foot-actions">
-            <button className="ed-btn micro" onClick={close}>
+            <button className="ed-btn micro" onClick={requestClose}>
               Cancel
             </button>
             <button className="ed-btn micro is-primary" onClick={save}>

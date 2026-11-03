@@ -1,4 +1,5 @@
 import type { MediaCommand } from '@shared/types';
+import { coverAtSize } from '../utils/artwork';
 import { audio, currentTrack, usePlayer } from './player';
 
 /**
@@ -36,6 +37,36 @@ function runCommand(cmd: MediaCommand): void {
       s.pause();
       s.seek(0);
       break;
+  }
+}
+
+/**
+ * The volume flyout's art is fetched outside the page, where our private url
+ * scheme doesn't resolve, so the session gets the image itself.
+ */
+async function attachArtwork(trackId: string, artwork: string | null): Promise<void> {
+  const source = coverAtSize(artwork, 512);
+  if (!source || !navigator.mediaSession) return;
+  try {
+    let src = source;
+    let type = 'image/jpeg';
+    if (!source.startsWith('data:')) {
+      const blob = await (await fetch(source)).blob();
+      type = blob.type || type;
+      src = await new Promise<string>((resolve, reject) => {
+        const reader = new FileReader();
+        reader.onload = () => resolve(String(reader.result));
+        reader.onerror = () => reject(reader.error);
+        reader.readAsDataURL(blob);
+      });
+    }
+    const metadata = navigator.mediaSession.metadata;
+    // The track may have changed while this was loading.
+    if (metadata && usePlayer.getState().currentId === trackId) {
+      metadata.artwork = [{ src, sizes: '512x512', type }];
+    }
+  } catch {
+    /* no art in the flyout is not worth interrupting anything for */
   }
 }
 
@@ -84,7 +115,7 @@ export function startMediaSession(): () => void {
     const track = currentTrack(state);
     if (!ms) return;
 
-    const key = `${track?.id ?? ''}|${state.playing}`;
+    const key = `${track?.id ?? ''}|${state.playing}|${track?.artwork ?? ''}|${track?.title ?? ''}`;
     if (key !== lastKey) {
       lastKey = key;
       if (track) {
@@ -92,12 +123,13 @@ export function startMediaSession(): () => void {
           title: track.title,
           artist: track.artist,
           album: track.album,
-          artwork: track.artwork ? [{ src: track.artwork, sizes: '512x512', type: 'image/jpeg' }] : [],
+          artwork: [],
         });
       } else {
         ms.metadata = null;
       }
       ms.playbackState = track ? (state.playing ? 'playing' : 'paused') : 'none';
+      if (track) void attachArtwork(track.id, track.artwork);
 
       window.onyx.updateNowPlaying({
         title: track?.title ?? '',

@@ -5,7 +5,7 @@ const path = require('node:path');
 
 const AUDIO_DIR = process.env.ONYX_TEST_AUDIO;
 const OUT_DIR = process.env.ONYX_SHOT_DIR || path.join(__dirname, '..', '..', 'shots');
-const MODES = ['spectrum', 'particles', 'waveform', 'radial', 'cascade', 'orbits', 'vu'];
+const MODES = ['spectrum', 'particles', 'waveform', 'radial', 'cascade', 'orbits', 'dots', 'lyrics'];
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 

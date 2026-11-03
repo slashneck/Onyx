@@ -1,3 +1,4 @@
+import { nextDotScene } from '../visualizer/dotScenes';
 import { nextVisualizerId, VISUALIZERS } from '../visualizer/registry';
 import { usePlayer } from './player';
 
@@ -70,7 +71,22 @@ export function startShortcuts(): () => void {
         break;
       case 'c':
       case 'C':
-        s.toggleColorMode();
+        if (s.visualizerId === 'dots') s.toggleDotColor();
+        else s.toggleColorMode();
+        break;
+      case 'l':
+      case 'L':
+        // Jump to the big cover view, or flip its layout when already there.
+        if (s.visualizerId !== 'lyrics') {
+          s.setVisualizer('lyrics');
+          s.setLyricsCoverLayout(true);
+        } else {
+          s.setLyricsCoverLayout(!s.lyricsCoverLayout);
+        }
+        break;
+      case '[':
+      case ']':
+        if (s.visualizerId === 'dots') s.setDotScene(nextDotScene(s.dotScene, e.key === ']' ? 1 : -1));
         break;
       case 'e':
       case 'E':
@@ -89,7 +105,7 @@ export function startShortcuts(): () => void {
         void window.onyx.window.setFullScreen(!s.fullscreen);
         break;
       default: {
-        // 1..5 jump straight to a visualizer
+        // Number keys jump straight to a visualizer.
         const n = Number(e.key);
         if (Number.isInteger(n) && n >= 1 && n <= VISUALIZERS.length) {
           s.setVisualizer(VISUALIZERS[n - 1].id);

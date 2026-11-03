@@ -1,10 +1,10 @@
 import { createCascade } from './modes/cascade';
+import { createDots } from './modes/dots';
 import { createLyrics } from './modes/lyrics';
 import { createOrbits } from './modes/orbits';
 import { createParticles } from './modes/particles';
 import { createRadial } from './modes/radial';
 import { createSpectrum } from './modes/spectrum';
-import { createVU } from './modes/vu';
 import { createWaveform } from './modes/waveform';
 import type { VisualizerFactory } from './types';
 
@@ -14,6 +14,8 @@ export interface VisualizerEntry {
   blurb: string;
   /** Whether the colour toggle does anything for this mode. */
   supportsColor?: boolean;
+  /** Draws with WebGL2 rather than a 2D canvas. */
+  gl?: boolean;
   create: VisualizerFactory;
 }
 
@@ -23,9 +25,9 @@ export interface VisualizerEntry {
  */
 export const VISUALIZERS: VisualizerEntry[] = [
   { id: 'spectrum', name: 'Spectrum', blurb: 'Log-spaced frequency bars with falling peak caps', create: createSpectrum },
-  { id: 'particles', name: 'Particles', blurb: 'Beat-driven particle field with shockwaves', create: createParticles },
+  { id: 'particles', name: 'Particles', blurb: 'A field of drifting dust that the music moves', gl: true, create: createParticles },
   { id: 'waveform', name: 'Waveform', blurb: 'Live waveform trailing its own recent history', create: createWaveform },
-  { id: 'radial', name: 'Radial', blurb: 'Mirrored circular spectrum with expanding beat rings', create: createRadial },
+  { id: 'radial', name: 'Radial', blurb: 'Circular spectrum around the live waveform, bass at the bottom', create: createRadial },
   {
     id: 'cascade',
     name: 'Cascade',
@@ -34,7 +36,14 @@ export const VISUALIZERS: VisualizerEntry[] = [
     create: createCascade,
   },
   { id: 'orbits', name: 'Orbits', blurb: 'A satellite per band, orbiting a core that breathes with the bass', create: createOrbits },
-  { id: 'vu', name: 'VU', blurb: 'Stereo analogue meters with real needle ballistics', create: createVU },
+  {
+    id: 'dots',
+    name: 'Mirage',
+    blurb: 'A picture made of dots and smoke that moves with the music',
+    supportsColor: true,
+    gl: true,
+    create: createDots,
+  },
   { id: 'lyrics', name: 'Lyrics', blurb: 'Timed lyrics that follow the track, line by line', create: createLyrics },
 ];
 

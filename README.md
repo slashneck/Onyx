@@ -22,13 +22,16 @@
 <br>
 
 ONYX plays the music already sitting on your disk and gives it something worth looking at. The visualizers read the
-audio as it plays, so what you see follows the track instead of looping a canned animation. Everything stays on your
-machine. There is no account, no library to upload to, and nothing that talks to a server.
+audio as it plays, so what you see follows the track instead of looping a canned animation. Your music stays on your
+machine. There is no account and no library to upload to.
 
 ## Features
 
-**Eight visualizers.** Spectrum, particles, waveform, radial, cascade, orbits, a stereo VU meter, and timed lyrics.
-Press a number key to switch, or let one take the whole screen.
+**Eight visualizers.** Spectrum, particles, waveform, radial, cascade, orbits, Mirage, and timed lyrics. Press a
+number key to switch, or let one take the whole screen.
+
+**A big cover view.** Lyrics mode can show the cover large on the left, with the title and artist under it and the
+lyrics scrolling on the right, over a blurred copy of the art. Click a line to jump to it.
 
 **Reads the audio properly.** Frequency bands are log spaced and tilted so a normal mix looks balanced rather than
 bass heavy. Beat detection tracks tempo and locks to it, so the reactive modes move with the song and not with every
@@ -37,8 +40,12 @@ hi-hat.
 **Plays what you already have.** mp3, flac, wav, m4a and ogg, from any folder. Drop in files or point it at a whole
 music folder and it builds the library itself.
 
-**Edit tags, covers and lyrics.** Change the title, artist, album or cover art on any track. Paste lyrics or a whole
-.lrc file, then time each line by tapping a button as the song plays. Your audio files are never rewritten.
+**Edit tags and covers.** Change the title, artist, album or cover art on any track. Your audio files are never
+rewritten.
+
+**Lyrics without the hassle.** A `song.lrc` beside the song is picked up on its own. You can also drop in an .lrc,
+paste text, or search for lyrics online with one button. To time them yourself, the sync mode plays the song and
+stamps each line when you press Space, with undo and slower playback for the fast parts.
 
 **Metadata that travels with the song.** Edits are stored beside the file, so they survive a reinstall, a rebuilt
 library, or moving the folder to another drive. Export a track as one `.onyxpack` and whoever opens it gets the cover,
@@ -51,13 +58,13 @@ the lyrics and the tags with it.
 | Visualizer | What you see |
 | --- | --- |
 | **Spectrum** | Log spaced bars on a reflective floor, with peak caps that hold and fall |
-| **Particles** | A particle field driven by onsets, with a shockwave on every beat |
+| **Particles** | Dust drifting in the dark. The music moves it and lights it, and only the big hits make it spark |
 | **Waveform** | The live waveform with its recent history receding behind it |
-| **Radial** | A mirrored circular spectrum that turns once per bar when the tempo is clear |
+| **Radial** | A mirrored circular spectrum with bass at the bottom and treble at the top, around the live waveform |
 | **Cascade** | A scrolling spectrogram of the last few seconds, with an optional colour palette |
 | **Orbits** | One satellite per frequency band, orbiting a core that moves with the bass |
-| **VU** | Stereo needles with real 300 ms ballistics and separate peak lamps |
-| **Lyrics** | Timed lyrics that follow the track, with the current line lit |
+| **Mirage** | A landscape, the song's cover or your own image, made of dots and smoke that move with the music |
+| **Lyrics** | Lyrics that follow the track with the current line lit, full screen or beside the big cover |
 
 Press <kbd>1</kbd> to <kbd>8</kbd> to jump straight to one, or <kbd>V</kbd> to step through them.
 
@@ -88,7 +95,9 @@ unpack and run.
 | Immersive mode | <kbd>I</kbd> |
 | Full screen | <kbd>F</kbd> |
 | Show or hide the sidebar | <kbd>B</kbd> |
-| Colour mode | <kbd>C</kbd> |
+| Colour in Cascade and Mirage | <kbd>C</kbd> |
+| Lyrics with the big cover | <kbd>L</kbd> |
+| Previous or next Mirage picture | <kbd>[</kbd> / <kbd>]</kbd> |
 | Edit the current track | <kbd>E</kbd> |
 | Search | <kbd>Ctrl</kbd> + <kbd>F</kbd> |
 | Close, or leave full screen | <kbd>Esc</kbd> |
@@ -101,6 +110,7 @@ The media keys on your keyboard work too, through Windows' own media session.
 | --- | --- |
 | Library, settings and play state | `%AppData%\ONYX\onyx-state.json` |
 | Tag, cover and lyric edits | `<track>.onyx.json`, beside the audio file |
+| Cover images | `%AppData%\ONYX\covers` |
 | Tracks imported from an `.onyxpack` | `%AppData%\ONYX\Imported` |
 | The program | `%LocalAppData%\Programs\ONYX` (changeable during setup) |
 
@@ -110,8 +120,11 @@ and edits where they are.
 
 ## Privacy
 
-Everything ONYX does happens on your PC. There is no account, nothing to upload a library to, and no telemetry. The
-only thing it does online is ask GitHub whether a newer release exists, and fetch it when there is one.
+ONYX has no account, nothing to upload a library to, and no telemetry. It only goes online for two things:
+
+- It asks GitHub whether a newer release exists, and fetches it when there is one.
+- When you press **Find lyrics**, it sends the title and artist you searched for to [LRCLIB](https://lrclib.net), a
+  free lyrics database. Nothing is sent until you press it.
 
 ## Building
 

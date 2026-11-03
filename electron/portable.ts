@@ -11,6 +11,7 @@ import {
   type OnyxSidecar,
 } from '../shared/portable';
 import type { TrackEdits } from '../shared/types';
+import { coverToDataUrl, ingestDataUrl } from './covers';
 
 const MAX_SIDECAR_BYTES = 12 * 1024 * 1024;
 /** Refuse to unpack anything absurd — a pack is one song, not an archive. */
@@ -24,6 +25,26 @@ function appVersion(): string {
   }
 }
 
+/** A cache url means nothing on another machine, so files carry the image itself. */
+async function withInlineArtwork(edits: TrackEdits): Promise<TrackEdits> {
+  if (typeof edits.artwork !== 'string' || edits.artwork.startsWith('data:')) return edits;
+  const inline = await coverToDataUrl(edits.artwork);
+  const copy = { ...edits };
+  if (inline) copy.artwork = inline;
+  else delete copy.artwork;
+  return copy;
+}
+
+/** The reverse, for edits arriving from a file. */
+async function withCachedArtwork(edits: TrackEdits): Promise<TrackEdits> {
+  if (typeof edits.artwork !== 'string') return edits;
+  const url = await ingestDataUrl(edits.artwork);
+  const copy = { ...edits };
+  if (url) copy.artwork = url;
+  else delete copy.artwork;
+  return copy;
+}
+
 /** Reads `<file>.onyx.json`, returning validated edits or null. */
 export async function readSidecar(audioPath: string): Promise<TrackEdits | null> {
   const file = sidecarPathFor(audioPath);
@@ -32,7 +53,7 @@ export async function readSidecar(audioPath: string): Promise<TrackEdits | null>
     if (!stat.isFile() || stat.size > MAX_SIDECAR_BYTES) return null;
     const parsed = parseSidecar(JSON.parse(await fs.readFile(file, 'utf8')));
     if (!parsed || isEmptyEdits(parsed.edits)) return null;
-    return parsed.edits;
+    return await withCachedArtwork(parsed.edits);
   } catch {
     // No sidecar, unreadable, or not valid JSON — all equally "nothing to add".
     return null;
@@ -61,7 +82,11 @@ export async function writeSidecar(
     } catch {
       /* the audio file may be gone; the sidecar is still worth keeping */
     }
-    const envelope = buildSidecar(edits, { name: path.basename(audioPath), size, durationSec }, appVersion());
+    const envelope = buildSidecar(
+      await withInlineArtwork(edits),
+      { name: path.basename(audioPath), size, durationSec },
+      appVersion(),
+    );
     const tmp = `${file}.tmp`;
     await fs.writeFile(tmp, JSON.stringify(envelope, null, 2), 'utf8');
     await fs.rename(tmp, file);
@@ -81,7 +106,7 @@ export async function exportPack(
   try {
     const audio = await fs.readFile(audioPath);
     const envelope: OnyxSidecar = buildSidecar(
-      edits,
+      await withInlineArtwork(edits),
       { name: path.basename(audioPath), size: audio.byteLength, durationSec },
       appVersion(),
     );
@@ -166,7 +191,7 @@ export async function importPack(packPath: string): Promise<UnpackResult | null>
     // Leave a sidecar too, so the imported copy stays self-describing.
     if (!isEmptyEdits(edits)) await writeSidecar(target, edits);
 
-    return { audioPath: target, edits };
+    return { audioPath: target, edits: await withCachedArtwork(edits) };
   } catch {
     return null;
   }

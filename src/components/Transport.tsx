@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { currentTrack, usePlayer } from '../state/player';
+import { coverAtSize } from '../utils/artwork';
 import { formatTime } from '../utils/format';
 import {
   IconDisc,
@@ -33,6 +34,8 @@ export function Transport(): JSX.Element {
   const toggleMute = usePlayer((s) => s.toggleMute);
   const toggleShuffle = usePlayer((s) => s.toggleShuffle);
   const cycleRepeat = usePlayer((s) => s.cycleRepeat);
+  const setVisualizer = usePlayer((s) => s.setVisualizer);
+  const setLyricsCoverLayout = usePlayer((s) => s.setLyricsCoverLayout);
 
   const [scrub, setScrub] = useState<number | null>(null);
   const shown = scrub ?? position;
@@ -55,9 +58,20 @@ export function Transport(): JSX.Element {
 
       <div className="transport-row">
         <div className="tp-track">
-          <div className="tp-art">
-            {track?.artwork ? <img src={track.artwork} alt="" /> : <IconDisc width={16} height={16} />}
-          </div>
+          <button
+            className="tp-art"
+            title="Show the big cover and lyrics (L)"
+            onClick={() => {
+              setVisualizer('lyrics');
+              setLyricsCoverLayout(true);
+            }}
+          >
+            {track?.artwork ? (
+              <img src={coverAtSize(track.artwork, 96) ?? undefined} alt="" />
+            ) : (
+              <IconDisc width={16} height={16} />
+            )}
+          </button>
           <div className="tp-text">
             <div className="tp-title">{track ? track.title : 'Nothing playing'}</div>
             <div className="tp-sub">

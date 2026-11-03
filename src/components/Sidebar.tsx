@@ -1,6 +1,7 @@
 import { useMemo, useState } from 'react';
 import type { Track } from '@shared/types';
 import { usePlayer, type SortKey } from '../state/player';
+import { coverAtSize } from '../utils/artwork';
 import { formatTime } from '../utils/format';
 import { IconEdit, IconFile, IconFolder, IconSearch, IconTrash } from './icons';
 import './sidebar.css';
@@ -63,7 +64,7 @@ function TrackRow({
     <div className={`track-row${isCurrent ? ' is-current' : ''}`} onDoubleClick={onPlay} onClick={onPlay}>
       <div className="tr-art">
         {track.artwork ? (
-          <img src={track.artwork} alt="" loading="lazy" />
+          <img src={coverAtSize(track.artwork, 96) ?? undefined} alt="" loading="lazy" />
         ) : (
           <span className="tr-art-fallback">{index + 1}</span>
         )}

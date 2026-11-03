@@ -2,6 +2,7 @@ import { app } from 'electron';
 import { promises as fs } from 'node:fs';
 import path from 'node:path';
 import type { PersistedState, Track } from '../shared/types';
+import { collectUnusedCovers, ingestDataUrl } from './covers';
 import { toMediaUrl } from './protocol';
 
 const STATE_VERSION = 1;
@@ -22,10 +23,40 @@ export async function loadState(): Promise<PersistedState | null> {
         .filter((t): t is Track => Boolean(t && typeof t.path === 'string'))
         .map((t) => ({ ...t, url: toMediaUrl(t.path) }));
     }
+    await moveCoversOutOfState(parsed);
     return parsed;
   } catch {
     return null;
   }
+}
+
+/**
+ * States written before 1.1 carry covers as base64. Moves those into the cover
+ * cache, then clears out cached covers nothing refers to any more. This only
+ * runs on a state file that parsed, so a damaged one can't empty the cache.
+ */
+async function moveCoversOutOfState(state: PersistedState): Promise<void> {
+  const keep = new Set<string>();
+  const cached = new Map<string, string | null>();
+
+  const convert = async (art: string | null | undefined): Promise<string | null | undefined> => {
+    if (typeof art !== 'string') return art;
+    let url = art;
+    if (art.startsWith('data:')) {
+      if (!cached.has(art)) cached.set(art, await ingestDataUrl(art));
+      url = cached.get(art) ?? '';
+    }
+    if (!url) return null;
+    keep.add(url);
+    return url;
+  };
+
+  for (const track of state.library ?? []) track.artwork = (await convert(track.artwork)) ?? null;
+  for (const edit of Object.values(state.edits ?? {})) {
+    if (edit.artwork !== undefined) edit.artwork = await convert(edit.artwork);
+  }
+  state.dotImage = (await convert(state.dotImage)) ?? null;
+  await collectUnusedCovers(keep);
 }
 
 let writeChain: Promise<void> = Promise.resolve();
